@@ -1,6 +1,6 @@
-"""Protection for a shared, horizontally scaled API: per-workspace rate limits and per-replica
-admission control. They fail differently on purpose - a rate limit is the caller's problem
-(429, try later), a full replica is the platform's (503, retry elsewhere)."""
+"""Per-workspace rate limits and per-replica admission control. A rate limit is the caller's
+problem and returns 429. A full replica is the platform's and returns 503, so the load balancer
+can retry elsewhere."""
 
 import hashlib
 import math
@@ -9,11 +9,10 @@ from fastapi import HTTPException
 
 from app.core.settings import get_settings
 
-# Token buckets, evaluated atomically in Redis so N replicas enforce one limit, not N. Several
-# buckets are checked in one call - the workspace's and the client IP's - and tokens are taken
-# from none unless all allow: a request refused by its IP limit must not also spend its
-# workspace's allowance. Time comes from Redis's clock: replica clocks drift, and a bucket refilled
-# by a fast clock leaks capacity.
+# Token buckets, evaluated atomically in Redis so N replicas enforce one limit, not N. One call
+# checks several buckets (the workspace's and the client IP's) and takes a token only if all of
+# them allow the request, so a request refused by its IP limit doesn't also spend its workspace's
+# allowance. Time comes from Redis rather than the replicas, whose clocks drift.
 _BUCKETS = """
 local t = redis.call('TIME')
 local now = tonumber(t[1]) + tonumber(t[2]) / 1e6
@@ -62,9 +61,9 @@ class RateLimiter:
 
 
 class Admission:
-    """Caps model-backed requests in flight on this replica. A request over the cap is refused
-    at once rather than queued: queueing converts overload into unbounded latency and memory,
-    while a fast 503 lets the load balancer send the retry to a replica with room."""
+    """Caps model-backed requests in flight on this replica. Over the cap, a request is refused
+    at once rather than queued: a queue turns overload into unbounded latency and memory, while
+    a fast 503 lets the load balancer retry on a replica with room."""
 
     def __init__(self, limit: int) -> None:
         self.limit, self.in_flight = limit, 0
@@ -77,8 +76,8 @@ class Admission:
 
 
 class Ticket:
-    """One admitted request. Release is idempotent: a streamed response releases in its
-    generator *and* in a post-response task, since a client may vanish before streaming starts."""
+    """One admitted request. release() is idempotent, because a streamed response releases in
+    its generator and again after the response, for a client that left before streaming."""
 
     def __init__(self, admission: Admission) -> None:
         self._admission, self._held = admission, True

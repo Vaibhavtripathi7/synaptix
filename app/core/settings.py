@@ -21,8 +21,8 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6380/0"  # job queue: must never evict
     cache_redis_url: str = "redis://localhost:6381/0"  # answer cache: allkeys-lru, may evict
     answer_cache_ttl_s: int = 86_400  # 0 disables the cache
-    # Blob storage. `local` is a directory - fine while API and workers share a machine. `s3` is
-    # any S3-compatible service (AWS S3, Cloudflare R2, GCS interop, MinIO), needed once they
+    # Blob storage. `local` is a directory, fine while the API and workers share a machine. `s3`
+    # is any S3-compatible service (AWS S3, Cloudflare R2, GCS interop, MinIO), needed once they
     # don't. Path-style addressing: the endpoint plus the bucket name.
     storage_backend: Literal["local", "s3"] = "local"
     storage_dir: Path = Path("data/storage")
@@ -78,11 +78,11 @@ class Settings(BaseSettings):
         "upload": (0.05, 5),
         "read": (50.0, 200),
     }
-    # Proxies in front of the API that append to X-Forwarded-For (Caddy: 1; Render's router: 1).
+    # Proxies in front of the API that append to X-Forwarded-For (1 behind the production Caddy).
     # 0 trusts nobody and uses the socket peer. Set this too high and clients can forge their IP.
     trusted_proxy_hops: int = 0
-    # USD per million tokens, (input, output), keyed by model. Empty: usage is reported in
-    # tokens only - prices change and a stale default would report a confident wrong number.
+    # USD per million tokens, (input, output), keyed by model. Empty by default, so usage is
+    # reported in tokens only: prices change, and a stale default would report a wrong cost.
     llm_prices_per_mtok: dict[str, tuple[float, float]] = {}
 
     # Retrieval stack. `local` variants need the optional `sentence-transformers` extra.

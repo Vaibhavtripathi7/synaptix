@@ -17,9 +17,9 @@ def _run_migrations(connection) -> None:
         # A DDL lock request queues every later query behind it: if a long transaction holds the
         # table, fail fast and retry the deploy rather than freeze the running app.
         #
-        # This must run *inside* Alembic's transaction. Issued before it, the statement
-        # auto-begins a transaction that Alembic then treats as the caller's, never commits, and
-        # the connection closes with a rollback: every migration silently undone, exit code 0.
+        # This has to run inside Alembic's transaction. Issued before it, the statement
+        # auto-begins a transaction that Alembic treats as the caller's and never commits, so the
+        # connection closes with a rollback: every migration silently undone, with exit code 0.
         connection.exec_driver_sql("SET LOCAL lock_timeout = '5s'")
         context.run_migrations()
 

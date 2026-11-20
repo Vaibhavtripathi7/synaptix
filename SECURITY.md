@@ -124,7 +124,7 @@ makes its test fail.
 - **Container hardening** (`docker-compose.prod.yml`, verified on a running stack):
   - Every container that runs our code, plus Caddy, has a read-only root filesystem, an
     in-memory `/tmp`, all Linux capabilities dropped (`CapEff: 0`), no privilege escalation
-    (`NoNewPrivs: 1`), a process limit and a memory limit.
+    (`NoNewPrivs: 1`) and a process limit. The API and the worker also have memory limits.
   - Caddy gets back exactly one capability, binding ports 80 and 443.
   - App processes run as a non-root user.
   - Only Caddy publishes ports.

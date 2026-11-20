@@ -1,6 +1,5 @@
-"""Map-reduce document summary over sections. Sections are packed into batches that fit the
-map prompt; each batch is summarised concurrently, then the partials are reduced into one
-summary. Faithfulness beats brevity: numbers and names are kept."""
+"""Map-reduce document summary. Sections are packed into batches that fit the map prompt and
+summarised concurrently, and the partial summaries are reduced into one."""
 
 import asyncio
 
@@ -26,7 +25,7 @@ _REDUCE = (
 
 
 def _fenced(llm: Gemini, instruction: str, text: str, label: str):
-    """Document text - and partial summaries written from it - goes to the model fenced."""
+    """Document text, and partial summaries written from it, go to the model fenced."""
     fence = Fence()
     return llm.generate(
         instruction + fence.wrap(text, label), system=fence.rule.strip(), think=True

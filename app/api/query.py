@@ -118,17 +118,15 @@ async def query(
     session: SessionDep,
 ):
     """Answer a question with citations. With `stream: true` the response is Server-Sent
-    Events: one `passages` event, then `token` events, then `done`.
-
-    Order matters for capacity. A hit is answered from Redis before the database is touched, and
-    the cache is consulted before admission, so a cached or coalesced answer never occupies one
-    of the replica's scarce model slots."""
+    Events: one `passages` event, then `token` events, then `done`."""
 
     def key_for(version: str) -> str:
         return cache_key(
             workspace, version, body.document_ids, body.question, body.style, answerer.settings
         )
 
+    # The cache comes before the database and before admission: a hit reads no database, and
+    # neither a hit nor a coalesced answer takes one of the replica's model slots.
     version = await cache.version(workspace)
     if version and (cached := await cache.get(key_for(version))) is not None:
         return _serve_cached(cached, body.stream)  # no database read at all

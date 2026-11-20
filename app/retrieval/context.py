@@ -1,9 +1,8 @@
-"""Turn reranked hits into a citation-numbered context block within a token budget.
+"""Turns reranked hits into citation-numbered passages within a token budget.
 
-Small-to-big: chunks are precise for retrieval but a whole section is often what the answer
-needs. When several hits share a section, or a section is short, the section replaces the
-chunk(s); otherwise the chunk stands alone. Order is by relevance, and every passage carries
-the metadata the answer will cite."""
+Small-to-big: a chunk is precise for retrieval, but the answer often needs its whole section. A
+short section replaces its chunks; otherwise each chunk stands alone. Passages stay in relevance
+order and carry the metadata the answer cites."""
 
 import uuid
 from dataclasses import dataclass
@@ -71,9 +70,9 @@ def build_context(hits: list[Hit], budget_tokens: int) -> list[Passage]:
 
 
 def render(passages: list[Passage], fence: Fence) -> str:
-    """Numbered passages for a prompt, each inside the call's fence: the text, the title and the
+    """Numbered passages for a prompt, each inside the call's fence, since the text, title and
     heading path all come from an uploaded document. The fence is a required argument, so no
-    caller can put document text into a prompt without it."""
+    caller can put document text in a prompt without one."""
     parts = []
     for p in passages:
         where = " > ".join(p.heading_path) or p.title

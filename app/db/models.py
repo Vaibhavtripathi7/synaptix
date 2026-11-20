@@ -170,7 +170,7 @@ class Chunk(Base):
 
 
 class AnalysisRun(Base):
-    """One execution of an analysis DAG over one or two documents; result is stage -> JSON."""
+    """One analysis of one or two documents. `result` maps each stage to its JSON output."""
 
     __tablename__ = "analysis_runs"
     __mapper_args__ = {"eager_defaults": True}

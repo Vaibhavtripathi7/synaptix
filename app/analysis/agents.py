@@ -1,15 +1,10 @@
-"""Retrieval-backed analysis agents.
+"""Analysis agents: structured outputs whose items cite the passages they rest on.
 
-Two shapes of agent, because two shapes of question:
-
-* **Retrieval** (`run_agent`) - for outputs answering a question about the material. Facet hits
-  are unioned into one budgeted, numbered context, so the model sees the *relevant* parts.
-* **Coverage** (`run_mapped_agent`) - for outputs that must not miss anything, like a study
-  guide. Retrieval is the wrong primitive there: top-k by definition drops the tail. Instead
-  every chunk of the document is numbered once and mapped over in batches, and the fragments
-  are merged. Passage numbers stay global across batches, so `evidence` still resolves.
-
-Either way the output is a Pydantic model whose items cite the passages they rest on."""
+`run_agent` is for questions about the material. It retrieves for each facet and gives the
+model the union. `run_mapped_agent` is for outputs that must cover everything, like a study
+guide, where top-k retrieval would drop the tail. It numbers every chunk of the document once,
+maps the agent over them in batches and merges the results. Passage numbers are global across
+batches, so `evidence` still resolves."""
 
 import asyncio
 import uuid
@@ -105,10 +100,10 @@ async def gather_context(
 ) -> list[Passage]:
     """Retrieves for every facet and packs the union into one numbered context.
 
-    All facets are embedded in a single request, then searched one after another: a session
-    owns one connection, which cannot run queries concurrently. No query expansion and no
-    reranker - a facet is already a single intent, and RRF order is good enough for a union.
-    The read transaction is closed before returning, because the caller calls a model next."""
+    Facets are embedded in one request and searched one at a time, because a session's single
+    connection can't run queries concurrently. There is no expansion or reranking: a facet is
+    already a single intent, and RRF order is good enough for a union. The read transaction is
+    closed before returning, since the caller calls a model next."""
     vectors = await answerer.embedder.embed_queries(list(facets))
     best: dict[uuid.UUID, Hit] = {}
     for facet, vector in zip(facets, vectors, strict=True):
@@ -132,10 +127,10 @@ async def gather_context(
 async def document_passages(session: AsyncSession, document_ids: list[uuid.UUID]) -> list[Passage]:
     """The whole document as numbered passages, in reading order.
 
-    Chunks rather than sections: a section can be the entire document (a scanned deck with no
-    detected headings is one section), and an `evidence` number that resolves to "the document"
-    is worthless. A chunk always carries its own page range and id, so every citation lands on
-    a page the reader can check."""
+    Chunks rather than sections, because a section can be the whole document (a scanned deck
+    with no detected headings is one section), and evidence pointing at the whole document is
+    useless. A chunk has its own page range, so every citation lands on a page the reader can
+    check."""
     chunks = list(
         await session.scalars(
             select(Chunk)
@@ -268,7 +263,7 @@ async def compare(
 
 def _prompt(fence: Fence, passages: list[Passage], inputs: dict[str, BaseModel] | None) -> str:
     """Earlier stages' output is fenced too: it was produced from document text, so an
-    injection could ride through it into the next stage."""
+    injection could pass through it into the next stage."""
     parts = [
         f"{name}:\n{fence.wrap(model.model_dump_json(indent=1), name)}"
         for name, model in (inputs or {}).items()
@@ -278,9 +273,8 @@ def _prompt(fence: Fence, passages: list[Passage], inputs: dict[str, BaseModel] 
 
 
 def _checked(output: BaseModel, passages: list[Passage]) -> BaseModel:
-    """Model output is validated before anyone sees it: an evidence number must name a passage
-    the model was shown. Anything else - a hallucination, or an injection pointing citations
-    somewhere else - is dropped rather than stored."""
+    """Drops evidence numbers that name no passage the model was shown, whether hallucinated or
+    planted by an injection."""
     allowed = {p.n for p in passages}
     for field in type(output).model_fields:
         for item in getattr(output, field) if isinstance(getattr(output, field), list) else []:

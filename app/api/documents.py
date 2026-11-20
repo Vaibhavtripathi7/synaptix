@@ -33,8 +33,8 @@ _FIGURE_NAME = re.compile(r"p\d+_\d+\.png")
 
 
 async def owned_document(session: AsyncSession, workspace: str, document_id: uuid.UUID) -> Document:
-    """The one ownership check every document route goes through. A document in another
-    workspace is reported as missing, not forbidden: existence is not disclosed."""
+    """The ownership check for every document route. A document in another workspace is a 404,
+    not a 403, so its existence is not disclosed."""
     doc = await session.scalar(
         select(Document).where(Document.id == document_id, Document.workspace_id == workspace)
     )
@@ -46,8 +46,9 @@ async def owned_document(session: AsyncSession, workspace: str, document_id: uui
 async def _enforce_quotas(
     session: AsyncSession, workspace: str, incoming: int, settings: Settings
 ) -> None:
-    """Document count and bytes per workspace, and bytes across everything. Soft limits: two
-    concurrent uploads can overshoot by one file, which bounds the error at one upload's size."""
+    """Document count and bytes per workspace, and bytes across all workspaces. These are soft
+    limits: uploads running at the same time are checked against the same totals, so together
+    they can overshoot. The upload rate limit bounds how many can run at once."""
     count, used = (
         await session.execute(
             select(func.count(), func.coalesce(func.sum(Document.size_bytes), 0)).where(
@@ -115,19 +116,18 @@ async def upload(
     try:
         await session.commit()
     except IntegrityError:
-        # A concurrent upload of the same file into the same workspace won the insert: the
-        # unique (workspace, hash) constraint is the arbiter, so return the winner's row.
+        # A concurrent upload of the same file won the insert on the unique (workspace, hash)
+        # constraint. Return its row.
         await session.rollback()
         return await session.scalar(
             select(Document).where(
                 Document.workspace_id == workspace, Document.content_hash == digest
             )
         )
-    await storage.put(
-        doc.storage_key, data, "application/pdf"
-    )  # after the commit: a lost race writes nothing
-    # The key rides the job payload and is never written to Postgres. Redis runs without
-    # persistence and the worker keeps no job results, so it is gone once the job finishes.
+    # After the commit, so a request that lost the insert race writes nothing.
+    await storage.put(doc.storage_key, data, "application/pdf")
+    # The key travels in the job payload and is never written to Postgres. The queue Redis has
+    # no persistence and the worker keeps no job results, so it is gone when the job finishes.
     await queue.enqueue_job(
         "ingest",
         str(doc.id),
@@ -140,8 +140,8 @@ async def upload(
 
 @router.get("", response_model=list[DocumentOut], dependencies=[ReadLimit])
 async def list_documents(workspace: WorkspaceDep, session: SessionDep) -> list:
-    """Hot path - the UI polls it. Selects exactly the columns returned, as plain rows: building
-    ORM entities was the dominant per-request cost (measured, docs/capacity.md)."""
+    # The UI polls this. Plain rows of just the returned columns: building ORM entities was
+    # most of the per-request cost (docs/capacity.md).
     columns = [getattr(Document, name) for name in DocumentOut.model_fields]
     result = await session.execute(
         select(*columns)
@@ -182,8 +182,8 @@ async def get_figure(
     session: SessionDep,
     storage: StorageDep,
 ) -> Response:
-    # Figure names are always p<page>_<index>.png. Anything else - dot segments, encoded
-    # separators - could address another document's object once keys reach a bucket.
+    # Figure names are always p<page>_<index>.png. Anything else (dot segments, encoded
+    # separators) could address another document's object once keys reach a bucket.
     if not _FIGURE_NAME.fullmatch(name):
         raise HTTPException(404, "figure not found")
     await owned_document(session, workspace, document_id)
@@ -221,5 +221,5 @@ async def delete_document(
     doc = await owned_document(session, workspace, document_id)
     await session.delete(doc)
     await session.commit()
-    await cache.invalidate(workspace)  # after the commit: answers citing it must not be served
+    await cache.invalidate(workspace)  # after the commit, so no answer citing it is served
     await storage.delete_prefix(f"{document_id}/")

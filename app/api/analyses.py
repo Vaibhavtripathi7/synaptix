@@ -57,7 +57,7 @@ async def create(
     session: SessionDep,
     queue: QueueDep,
 ) -> AnalysisRun:
-    """Queues an analysis DAG over ready documents. Poll GET /analyses/{id} for the result."""
+    """Queues an analysis of ready documents. Poll GET /analyses/{id} for the result."""
     docs = list(
         await session.scalars(
             select(Document).where(

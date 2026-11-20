@@ -11,7 +11,7 @@ const STATE_WORDS = {
 };
 
 // ---------- identity: an anonymous workspace per browser, the user's own Gemini key ----------
-// The workspace token is 256 random bits and *is* the library: anyone holding it can read it,
+// The workspace token is 256 random bits and is the library: anyone holding it can read it,
 // which is why it never leaves this browser except as a request header.
 const store = {
   get: (k) => { try { return localStorage.getItem(`synaptix.${k}`) || ""; } catch { return ""; } },
@@ -211,7 +211,7 @@ function renderAnswer(el, markdown, passages, meta) {
   hydrateImages(el);
 }
 
-// [n] markers → buttons that reveal the evidence; `passages` scopes which numbers are valid.
+// [n] markers -> buttons that reveal the evidence; `passages` scopes which numbers are valid.
 function withCites(html, passages) {
   const valid = new Set(passages.map((p) => p.n));
   return html.replace(/\[(\d{1,2})\]/g, (m, n) =>

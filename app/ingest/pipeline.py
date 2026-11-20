@@ -83,9 +83,8 @@ async def _run(session, doc: Document, storage, llm, embedder, settings: Setting
     await stage(DocStatus.embedding)
     vectors = await embedder.embed_documents([c.content for c in drafts])
 
-    # Replace any previous extraction (re-ingest) in one transaction.
-    # Figures go to storage before the database writes begin: uploads are network I/O against
-    # object storage, and the replace-extraction transaction below must not stay open across it.
+    # Figures are uploaded before the database writes start, so the transaction below isn't
+    # held open across network I/O.
     figure_keys = {
         i: f"{doc.id}/figures/p{b.page}_{i}.png"
         for i, b in enumerate(parsed.blocks)
@@ -95,6 +94,7 @@ async def _run(session, doc: Document, storage, llm, embedder, settings: Setting
         *(storage.put(k, parsed.blocks[i].image_png, "image/png") for i, k in figure_keys.items())
     )
 
+    # Replace any previous extraction (a re-ingest), in one transaction up to the ready commit.
     for model in (Chunk, Section, Element):
         await session.execute(delete(model).where(model.document_id == doc.id))
 

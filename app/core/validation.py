@@ -1,9 +1,5 @@
-"""Input validation for everything that crosses the trust boundary and is not a typed request
-body: headers, filenames, identifiers echoed into logs or responses.
-
-Kept in one module so the rules can be reviewed together. Each rule is a whitelist (what is
-allowed), never a blacklist (what is known to be bad): the second approach loses to the input
-nobody thought of."""
+"""Validation for input that crosses the trust boundary outside typed request bodies: headers,
+filenames, identifiers echoed into logs or responses. Every rule is an allowlist."""
 
 import re
 import unicodedata
@@ -14,8 +10,8 @@ from urllib.parse import quote
 # huge header cannot be used to make every request hash megabytes.
 WORKSPACE_TOKEN = re.compile(r"[A-Za-z0-9_-]{32,256}")
 
-# Google AI Studio keys ("AIza...", 39 chars) and the newer dotted ones ("AQ." prefix). This checks
-# shape only - whether a key works is known on first use - but it keeps junk out of job payloads.
+# Google AI Studio keys ("AIza...", 39 chars) and the newer dotted ones ("AQ." prefix). Shape
+# only: whether a key works is known on first use, but this keeps junk out of job payloads.
 GEMINI_KEY = re.compile(r"[A-Za-z0-9_.-]{20,200}")
 
 # A client-supplied request id is echoed into every log line and a response header.

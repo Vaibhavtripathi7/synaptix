@@ -1,19 +1,14 @@
-"""Blob storage for source PDFs and extracted figures. Keys are `<document_id>/<name>`.
+"""Blob storage for source PDFs and extracted figures, keyed `<document_id>/<name>`.
 
-Two backends behind one interface:
+`LocalStorage` is a directory, which works only while the API and the workers share a machine.
+`S3Storage` works with any S3-compatible service (AWS S3, Cloudflare R2, GCS, MinIO). It calls
+the S3 REST API over httpx and signs requests with SigV4 itself, instead of adding boto3, which
+is synchronous, or aioboto3, which pulls in all of botocore. The tests check the signer against
+AWS's published test vector and a real S3 server.
 
-* `LocalStorage` - a directory. Right while API and workers share a machine; wrong the moment
-  they don't, because a worker cannot read a file another host received.
-* `S3Storage` - any S3-compatible service (AWS S3, Cloudflare R2, GCS's S3 interface, MinIO).
-  Talks the S3 REST API directly over the httpx client already in the dependency tree and signs
-  requests with AWS Signature V4 (a few dozen lines of stdlib HMAC), rather than adding boto3,
-  which is synchronous, or aioboto3, which brings all of botocore. The signer is checked against
-  AWS's published test vector and against a real S3 implementation in the test suite.
-
-Serving is part of the interface because it differs by backend: local files go out with
-sendfile and HTTP Range support; objects are streamed through the API with Range passed through,
-so a viewer can fetch one page of a 50 MB PDF, and authentication and the Content-Security-Policy
-stay same-origin."""
+Serving is part of the interface because it differs by backend. Local files go out through
+FileResponse, which handles Range. Objects are streamed through the API with Range passed on,
+so a viewer can fetch one page of a large PDF while auth and the CSP stay same-origin."""
 
 import asyncio
 import hashlib
@@ -200,8 +195,8 @@ class S3Storage:
         return r.content
 
     async def delete_prefix(self, prefix: str) -> None:
-        """ListObjectsV2, then a DELETE per key: a document holds one PDF and a few dozen
-        figures, so this beats building DeleteObjects XML with its mandatory checksum."""
+        """A document has one PDF and a few dozen figures, so a DELETE per listed key is
+        simpler than DeleteObjects, which needs an XML body and a checksum."""
         keys: list[str] = []
         token = ""
         while True:

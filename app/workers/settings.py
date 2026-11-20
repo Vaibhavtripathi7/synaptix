@@ -51,10 +51,10 @@ async def reap_stranded() -> None:
 
 
 async def purge_failed(ctx: dict) -> None:
-    """Failed documents keep their source so a re-upload can retry. After a day nobody is
-    retrying - and on an anonymous service, an upload that fails after its file is stored (a fake
-    key, say) is the cheapest way to fill a disk. Rows go first, then the files: a crash between
-    the two leaves orphaned files, never rows pointing at nothing."""
+    """Deletes failed documents and their files after `failed_retention_hours`. Until then the
+    source is kept so a re-upload can retry. Without this, uploads made to fail (with a fake
+    key, say) would be a cheap way to fill the disk. Rows go first, so a crash between the two
+    steps leaves orphaned files rather than rows pointing at missing files."""
     cutoff = datetime.now(UTC) - timedelta(hours=ctx["settings"].failed_retention_hours)
     async with SessionLocal() as session:
         purged = (
@@ -96,8 +96,7 @@ async def shutdown(ctx: dict) -> None:
 
 
 async def _poll_queue_depth(redis, every: float = 5.0) -> None:
-    """Queue depth is the autoscaling signal for workers, so export it continuously, not only
-    when a job happens to start."""
+    """Exported on a timer rather than when a job starts: it is the workers' scaling signal."""
     while True:
         QUEUE_DEPTH.set(await redis.zcard("arq:queue"))
         await asyncio.sleep(every)
@@ -161,5 +160,5 @@ class WorkerSettings:
     max_jobs = 2  # parsing is CPU-bound; LLM stages are bounded by llm_concurrency
     job_timeout = JOB_TIMEOUT
     max_tries = 1  # a failed job is surfaced on its row, not retried blindly
-    # Job results include the job's arguments - a user's API key among them. Keep none.
+    # Job results include the job's arguments, a user's API key among them. Keep none.
     keep_result = 0

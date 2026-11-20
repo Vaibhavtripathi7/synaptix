@@ -26,9 +26,9 @@ def _queue(request: Request) -> ArqRedis:
 def _workspace(x_workspace: Annotated[str | None, Header()] = None) -> str:
     """Resolves the caller's workspace from its token.
 
-    The token is a bearer capability - whoever holds it owns the library - so it must be long
-    and random (the UI generates 256 bits). Only its SHA-256 is stored and compared: a copy of
-    the database does not grant access to anyone's documents."""
+    The token is a bearer capability (holding it means owning the library), so it must be long
+    and random; the UI generates 256 bits. Only its SHA-256 is stored, so a copy of the database
+    grants access to nothing."""
     if not x_workspace or not WORKSPACE_TOKEN.fullmatch(x_workspace):
         raise HTTPException(
             401, "send an X-Workspace token: 32 to 256 characters of A-Z, a-z, 0-9, - and _"
@@ -37,8 +37,8 @@ def _workspace(x_workspace: Annotated[str | None, Header()] = None) -> str:
 
 
 def _gemini_key(x_gemini_key: Annotated[str | None, Header()] = None) -> SecretStr | None:
-    """The caller's own Gemini key, if they sent one. Wrapped at once so it is masked in every
-    repr - including arq's job log lines, which print job arguments."""
+    """The caller's own Gemini key, if they sent one. Wrapped right away so every repr masks
+    it, including arq's job log lines, which print job arguments."""
     key = (x_gemini_key or "").strip()
     if not key:
         return None

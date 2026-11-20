@@ -1,19 +1,19 @@
-"""Parse untrusted PDFs in a child process with hard resource limits.
+"""Parses untrusted PDFs in a child process with resource limits.
 
-MuPDF is a large C library parsing files strangers upload. A crafted PDF can exhaust memory,
-spin forever, or exploit a parser bug. Inside the worker, none of that is containable: a thread
-cannot be killed, and a crash takes the worker down. So each parse runs in its own process:
+A crafted PDF can exhaust memory, loop forever or exploit a bug in MuPDF. None of that can be
+contained inside the worker (a thread can't be killed, a crash takes the worker down), so each
+parse runs in its own process:
 
-* the kernel enforces an address-space limit and a CPU-time limit (setrlimit, set by the child
-  on itself before it reads a byte of the PDF), and the parent kills it at a wall-clock deadline;
-* glibc arenas and OpenMP threads are capped in the child: measured on this workload, that takes
-  reserved address space from ~2.6 GB to ~0.9 GB at identical memory in use and speed, which is
-  what lets the address-space limit be tight instead of decorative;
-* the result comes back as JSON, never pickle. If a PDF ever compromised the child, unpickling
-  its output would hand the attacker code execution in the worker; JSON is only ever data.
+* The child sets RLIMIT_AS and RLIMIT_CPU on itself before reading the PDF, and the parent
+  kills it at a wall-clock deadline.
+* glibc arenas and OpenMP threads are capped in the child. On this workload that cut reserved
+  address space from about 2.6 GB to 0.9 GB with the same memory in use and the same speed,
+  which is what makes a tight RLIMIT_AS workable.
+* The result comes back as JSON, not pickle: unpickling the output of a compromised child
+  would run its code in the worker.
 
-`python -m app.ingest.sandbox <memory_mb> <cpu_seconds>` is the child: PDF bytes on stdin,
-the parsed document as JSON on stdout."""
+`python -m app.ingest.sandbox <memory_mb> <cpu_seconds>` is the child: PDF bytes on stdin, the
+parsed document as JSON on stdout."""
 
 import asyncio
 import base64
@@ -51,7 +51,7 @@ async def parse_isolated(data: bytes, *, memory_mb: int, timeout_s: int) -> Pars
         await proc.wait()
         raise ParseRejected(f"the PDF took longer than {timeout_s} s to read") from None
     except asyncio.CancelledError:
-        proc.kill()  # the job was cancelled: never leave an orphan parsing in the background
+        proc.kill()  # the job was cancelled; don't leave the child parsing in the background
         await proc.wait()
         raise
     if proc.returncode != 0:
@@ -60,8 +60,8 @@ async def parse_isolated(data: bytes, *, memory_mb: int, timeout_s: int) -> Pars
 
 
 def _reason(code: int, stderr: bytes) -> str:
-    """A user-facing reason. The child's traceback stays out of it: it is attacker-influenced
-    text and internal detail, and the error string is shown to the uploader."""
+    """A reason to show the uploader. The child's traceback stays out: it is internal detail,
+    and the PDF can influence its text."""
     if code < 0:  # killed by a signal: SIGXCPU for the CPU limit, SIGKILL/SIGSEGV otherwise
         return "the PDF exceeded the processing limits and was rejected"
     tail = stderr.decode(errors="replace").strip().rsplit("\n", 1)[-1]

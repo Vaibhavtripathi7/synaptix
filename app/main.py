@@ -27,7 +27,7 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     app.state.storage = await build_storage(settings)
     app.state.queue = await create_pool(RedisSettings.from_dsn(settings.redis_url))
-    app.state.limiter = RateLimiter(app.state.queue)
+    app.state.limiter = RateLimiter(app.state.queue)  # not the cache Redis: it evicts buckets
     app.state.admission = Admission(settings.max_inflight_model_requests)
     app.state.cache_redis = Redis.from_url(settings.cache_redis_url)
     app.state.answer_cache = AnswerCache(app.state.cache_redis, settings.answer_cache_ttl_s)
@@ -62,7 +62,9 @@ async def healthz() -> dict:
 
 @app.get("/readyz", include_in_schema=False)
 async def readyz() -> dict:
-    """Readiness = both backing services answer. Liveness (`/healthz`) never touches them."""
+    """Ready when Postgres and the queue Redis answer; /healthz touches neither. The answer
+    cache is left out on purpose: it fails open, and a cache blip shouldn't take every replica
+    out of the load balancer at once."""
     async with engine.connect() as conn:
         await conn.execute(text("select 1"))
     await app.state.queue.ping()

@@ -1,10 +1,9 @@
-"""Per-request context, as plain ASGI middleware.
+"""Per-request context as plain ASGI middleware.
 
-Starlette's `BaseHTTPMiddleware` (what `@app.middleware("http")` builds) runs every request
-through an extra task group and memory stream; on the hottest path in the app that cost is paid
-per request, so this is written against the raw ASGI interface instead. It gives every request:
-an id on every log line (echoed to the client), the optional operator-key gate, a token ledger,
-bounded-cardinality metrics, and one structured access-log line."""
+Starlette's BaseHTTPMiddleware (what `@app.middleware("http")` builds) adds a task group and a
+memory stream to every request, so this is written against raw ASGI. Every request gets an id
+on its log lines and in the response, the optional operator-key check, a token ledger, metrics
+and one access-log line."""
 
 import hmac
 import ipaddress
@@ -34,8 +33,8 @@ class RequestContext:
             return
 
         headers = dict(scope["headers"])
-        # A client-supplied id goes into every log line and a response header: accepted only if
-        # it matches a strict pattern, otherwise replaced.
+        # A client's id goes into log lines and a response header, so it must match a strict
+        # pattern or it is replaced.
         supplied = headers.get(b"x-request-id", b"").decode("latin-1")
         request_id = supplied if REQUEST_ID.fullmatch(supplied) else uuid.uuid4().hex[:12]
         scope.setdefault("state", {})["client_ip"] = self._client_ip(scope, headers)

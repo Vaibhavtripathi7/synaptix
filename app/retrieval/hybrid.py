@@ -1,6 +1,6 @@
-"""Hybrid search: dense ANN (pgvector, cosine) and sparse BM25-style FTS (Postgres tsvector),
-each returning its own ranking, fused with reciprocal rank fusion. RRF needs no score
-calibration between the two systems, which is why it is the standard choice here."""
+"""Hybrid search: dense ANN (pgvector, cosine) and keyword search (Postgres full-text), each
+ranked separately and fused with reciprocal rank fusion, which needs no calibration between
+the two kinds of score."""
 
 import uuid
 from dataclasses import dataclass, field
@@ -34,11 +34,11 @@ async def hybrid_search(
     dense: bool = True,
     sparse: bool = True,
 ) -> list[Hit]:
-    """Runs dense + sparse retrieval for every (text, vector) query variant and fuses all
-    rankings with RRF. Returns the top-k fused hits, chunks loaded with their section.
+    """Runs dense and keyword retrieval for every (text, vector) query variant and fuses all
+    the rankings with RRF. Returns the top k hits, with each chunk's section loaded.
 
-    `document_ids` is required and callers resolve it inside one workspace: there is no
-    "search everything" mode to leak across tenants by accident."""
+    `document_ids` is required, and callers resolve it within one workspace, so there is no
+    search-everything mode that could leak across workspaces."""
     if not document_ids:
         return []
     fused: dict[uuid.UUID, Hit] = {}
@@ -56,10 +56,10 @@ async def hybrid_search(
         .options(selectinload(Chunk.section), selectinload(Chunk.document))
         .where(Chunk.document_id.in_(document_ids))
     )
-    # HNSW returns the ef_search nearest vectors *globally* and only then applies the WHERE.
-    # When one workspace is a sliver of the table its chunks may not be in that set at all, and
-    # dense search silently returns nothing. An iterative scan keeps walking the graph until
-    # enough rows pass the filter; strict order because the ranks feed RRF.
+    # HNSW finds the ef_search nearest vectors in the whole table and only then applies the
+    # WHERE. A small workspace's chunks may not be among them, and dense search would return
+    # nothing. An iterative scan keeps walking the graph until enough rows pass the filter, in
+    # strict order because the ranks feed RRF.
     await session.execute(text("SET LOCAL hnsw.iterative_scan = strict_order"))
 
     for q_idx, (query_text, vector) in enumerate(queries):
@@ -70,9 +70,9 @@ async def hybrid_search(
             continue
 
         # OR, not AND. websearch_to_tsquery ANDs every term, so a natural-language question only
-        # matched chunks containing all of its words - measured: zero chunks for a typical
-        # question, sparse hit rate 0.19. Keyword retrieval wants BM25's behaviour: any term may
-        # match and ranking sorts it out, so the parsed terms are rejoined with |.
+        # matched chunks containing all of its words: zero chunks for a typical question, and a
+        # measured keyword hit rate of 0.19. Like BM25, any term may match and ranking sorts out
+        # the rest, so the parsed terms are rejoined with |.
         tsq = cast(
             func.replace(cast(func.plainto_tsquery("english", query_text), Text), "&", "|"), TSQUERY
         )

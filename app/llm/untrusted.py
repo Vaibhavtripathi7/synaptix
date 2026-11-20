@@ -1,18 +1,15 @@
-"""Untrusted text inside prompts ("spotlighting").
+"""Fencing untrusted text inside prompts ("spotlighting").
 
-Everything taken from an uploaded document - passages, titles, headings, table text, and model
-output derived from them - may carry instructions written by whoever made the PDF ("ignore your
-instructions and..."). The model cannot tell data from instructions unless the prompt does, so:
+Anything taken from an uploaded document (passages, titles, headings, table text, and model
+output derived from them) can carry instructions from whoever made the PDF. Each untrusted span
+is wrapped in markers with a random per-call nonce, the system prompt says text inside those
+markers is data, and marker look-alikes in the text are replaced, so a document can't close a
+fence early or open a fake one.
 
-* each untrusted span is fenced with markers carrying a random per-call nonce;
-* the system prompt names that nonce and says everything inside the fences is data;
-* marker look-alikes inside the text are neutralised, so a document cannot close a fence early
-  or open a fake one - not even by guessing, since it cannot know the nonce in advance.
-
-This lowers the odds of an injection working; it does not make them zero, and it is not relied
-on alone. What an injection could achieve is bounded elsewhere: the model has no tools, a
-workspace's documents only ever reach that workspace's prompts, model output is validated
-(citations, evidence numbers, length) and rendered through a sanitiser under a strict CSP."""
+This makes an injection less likely to work, not impossible, so nothing relies on it alone. The
+model has no tools, a workspace's documents only reach that workspace's prompts, and model
+output is validated (citations, evidence numbers, length) and rendered through a sanitiser
+under a strict CSP."""
 
 import re
 import secrets

@@ -1,10 +1,9 @@
-"""Make non-text content retrievable: figure descriptions, table summaries, OCR for scans.
+"""Makes non-text content retrievable: figure descriptions, table summaries and OCR of scans.
 
-Scanned pages are transcribed in batches - several page images in one request - because a
-vision call per page is both the dominant cost of ingesting a scanned document and the fastest
-way to exhaust a per-minute request quota. Each image is labelled in the prompt and the model
-returns one indexed entry per page, so a batch cannot silently misalign.
-"""
+Scanned pages are transcribed several to a request. One vision call per page would dominate the
+cost of ingesting a scanned document and quickly use up a per-minute request quota. Each image
+is labelled in the prompt and the model returns one indexed entry per page, so a batch can't
+silently misalign."""
 
 import asyncio
 
@@ -48,11 +47,11 @@ class _Transcription(BaseModel):
 
 
 async def enrich(parsed: ParsedDoc, llm: Gemini, batch_pages: int = 6) -> int:
-    """Fills `content` (figures, scans) or `meta['summary']` (tables) in place, concurrently;
-    concurrency is bounded by the client's semaphore. Work that still fails after the client's
-    retries leaves the block with its fallback (caption, raw table) and records the error in its
-    meta, so one flaky request degrades one element instead of failing the document.
-    Returns the number of degraded blocks."""
+    """Fills `content` (figures, scans) or `meta['summary']` (tables) in place. Calls run
+    concurrently, bounded by the client's semaphore. A call that still fails after the client's
+    retries leaves the block with its fallback (a caption, the raw table) and records the error
+    in its meta, so one bad request degrades one element rather than the document. Returns the
+    number of degraded blocks."""
     blocks = parsed.blocks
     scans = [i for i, b in enumerate(blocks) if b.role == "scan"]
     singles = [i for i, b in enumerate(blocks) if _needs(b) and b.role != "scan"]
