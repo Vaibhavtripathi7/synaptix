@@ -10,43 +10,52 @@ A request either reaches the model or it does not, and the two differ by four or
 | | answered from our own state | reaches the model |
 |---|---|---|
 | examples | library listing, document pages, figures, **cached answers** | an uncached question |
-| cost | one Redis round trip, one indexed query | 3 model calls, **~17k input tokens**, 10-20 s |
+| cost | one Redis round trip, one indexed query | 3 model calls, **~19k input tokens**, 10-20 s |
 | scales with | API replicas | the model provider's capacity, and the caller's quota |
 
-The whole design follows from that split: keep the first kind cheap and stateless, and make as
-much traffic as possible the first kind.
+The design follows from that split: keep the first kind cheap and stateless, and turn as much
+traffic as possible into the first kind.
 
 ## Per-replica throughput (measured)
 
-One API process is one replica (one process per container, scaled by adding containers). Server
-pinned to 4 cores, load generator to the other 4, 64 connections, 15 s after a warm-up run.
+One API process is one replica (one process per container, scaled by adding containers).
+Measured on a Ryzen 5 3500U laptop (4 cores, 8 threads): the server pinned to CPUs 0-3, which
+are two physical cores, and the load generator (oha 1.16.0) to CPUs 4-7, with 64 connections.
+Each figure is the median of three 15 s runs after a warm-up run; `bench/results.md` has the
+ranges.
 
 | path | 1 process | 4 processes | p99 at 4 |
 |---|---:|---:|---:|
-| framework floor (`/healthz`) | 4,401 req/s | 8,631 req/s | 14.5 ms |
-| authenticated database read | 283 req/s | 634 req/s | 135 ms |
-| cached answer | 282 req/s | 610 req/s | 165 ms |
+| framework floor (`/healthz`) | 4,608 req/s | 8,699 req/s | 15 ms |
+| authenticated database read | 262 req/s | 547 req/s | 231 ms |
+| cached answer | 325 req/s | 667 req/s | 206 ms |
 
-An authenticated read pays for the workspace check, an atomic rate-limit script in Redis, an
-indexed query, and response validation. A cached answer is served from Redis alone - the
-workspace's library version, then the answer - which is why it now outruns a database read. Four processes do not reach 4x on this machine because Postgres and Redis share its
-eight cores with the server and the load generator; on separate hosts, API replicas scale
-close to linearly, since they share no state.
+An authenticated read pays for the workspace check, the rate-limit script in Redis (a workspace
+bucket and an IP bucket), an indexed query and response validation. A cached answer is served
+from Redis alone (the workspace's library version, then the answer), which is why it outruns a
+database read. Four processes don't reach 4x here: they share two physical cores, and Postgres
+and Redis run unpinned on the same machine as the server and the load generator. On separate
+hosts API replicas scale close to linearly, since they share no state.
 
 ### What moved these numbers
 
-Profiling first, then one change at a time, re-measured after each:
+Each change below was re-measured on 2026-11-20 by benchmarking its parent commit and the commit
+itself back to back, with the same method, at 4 processes:
 
-| change | effect at 4 processes |
-|---|---|
-| list documents as plain rows instead of ORM entities | read throughput **396 -> 634 req/s** |
-| drop `pool_pre_ping` (a round trip on every checkout); recycle connections by age instead | p99 **913 -> 135 ms** together with the above |
-| pool sized to the concurrency a replica actually runs (5+10 -> 20+10) | removed queueing for connections |
-| defer the `graph` column | listing no longer drags up to hundreds of KB per document out of Postgres |
-| answer cache hits served from Redis alone (per-workspace library version) | cached answers **434 -> 610 req/s**, p99 196 -> 165 ms; from 0.7x to 1.1x the throughput of a database read |
+| commit | before | after |
+|---|---:|---:|
+| `984bf64`: list documents as plain rows instead of ORM entities, drop `pool_pre_ping` and recycle connections by age, size the pool for a replica's concurrency (5+10 -> 20+10), defer the `graph` column | 370 req/s, p99 639 ms | 623 req/s, p99 182 ms |
+| `10b848c`: serve cache hits from Redis alone, keyed by a per-workspace library version | 443 req/s, p99 220 ms | 748 req/s, p99 123 ms |
 
-Runs vary by about 10% on this machine (the framework floor measured 8,631 and 7,316 req/s on
-different days), so compare rows within one run: `bench/results.md` holds the latest.
+The first commit made several changes at once, so its row is their combined effect; the
+profiling behind it found building ORM entities to be the largest per-request cost. Before the
+second, a hit still read the searched documents' versions from Postgres, so a cached answer was
+slower than a plain database read. Later features add work to these paths, so the two tables
+are not comparable with each other.
+
+Even as medians, runs vary by about 10% on this laptop: two runs of the current code on the
+same evening measured 608 and 547 req/s for the database read at 4 processes. Compare numbers
+from one run.
 
 Measured and **rejected**:
 
@@ -59,13 +68,13 @@ Measured and **rejected**:
 
 ## The model path
 
-One *brief* question, measured end to end:
+One `brief` question, measured end to end (19,068 input tokens in all):
 
 | stage | input tokens | share |
 |---|---:|---:|
 | query expansion | 108 | 1% |
-| listwise reranking of 40 passages | 14,317 | **84%** |
-| answer generation | 4,643 | 15% |
+| listwise reranking of 40 passages | 14,317 | **75%** |
+| answer generation | 4,643 | 24% |
 
 Throughput on this path is set by latency, not CPU. Each replica admits at most
 `SYNAPTIX_MAX_INFLIGHT_MODEL_REQUESTS` model-backed requests (default 64) and refuses the rest
@@ -80,23 +89,23 @@ Two properties keep that ceiling from being ours:
   with the number of users instead of being one shared allowance.
 - **Per-document work is computed once.** Study guides, summaries and entity graphs are stored
   after the first request and served as reads. Only free-form questions cost model time per
-  request - and repeats of those are cached, with identical concurrent questions coalesced into
-  a single model call.
+  request, and repeats of those are cached, with identical concurrent questions coalesced into
+  one model call.
 
 ## Scaling by order of magnitude
 
-Each stage lists the trigger - the metric that says it is time - rather than a date.
+Each stage names its trigger, the metric that says it is time, rather than a date.
 
 **Up to ~500 req/s (now).** One Postgres, a queue Redis, a cache Redis, N API replicas behind a
 load balancer, workers scaled on `synaptix_queue_depth`.
-*Triggers for the next stage:* connections - each replica holds up to 30 (pool 20 + overflow
-10), so a fourth replica exceeds Postgres's default 100 - and **a second host**. On one machine
+*Triggers for the next stage:* connections (each replica holds up to 30, pool 20 plus overflow
+10, so a fourth replica exceeds Postgres's default 100) and **a second host**. On one machine
 source PDFs and figures can live on a local volume; across machines they cannot, because a
 worker cannot read a file another host received. `SYNAPTIX_STORAGE_BACKEND=s3` moves them to any
 S3-compatible store (S3, R2, GCS interop), after which no state lives on an API or worker host
 at all. The client is a small async S3 implementation over httpx with its own SigV4 signer,
-checked against AWS's published signatures and against a server that validates them; the
-viewer's ranged reads are passed through, so a 50 MB PDF is still fetched a page at a time.
+tested against AWS's published signatures and a server that validates them. The viewer's
+ranged reads are passed through, so a 50 MB PDF is still fetched a page at a time.
 
 **~5,000 req/s.** pgbouncer in transaction mode in front of Postgres (already compatible: the
 statement cache is off). A read replica for retrieval queries. Size the cache Redis from the
@@ -107,25 +116,24 @@ observed hit ratio (`synaptix_answer_cache_total`).
 library version and the answer from Redis, and a document becoming ready or being deleted
 replaces that version, so there is no database read to validate freshness. What remains is
 Redis itself: Redis Cluster for the cache and rate limits (both keyed by workspace, so they
-shard naturally). Serve the static UI
-from a CDN; move figures to short-lived signed URLs so they can be cached at the edge (today
-they are fetched with a header, which a CDN cannot cache).
+shard naturally). Serve the static UI from a CDN, and move figures to short-lived signed URLs so
+the edge can cache them (today they are fetched with a header, which a CDN can't cache).
 *Trigger:* Redis CPU or memory on the cache instance.
 
-**Toward 1,000,000 req/s.** For reads and cached answers this is a matter of fleet size:
-at ~280 cached answers per core, about 3,600 API cores, and three Redis operations per cached
-answer (rate limit, library version, answer) at ~100k operations per shard, about 30 shards,
-spread across regions. Uncached questions do not scale this way under *any* design: at ~19k tokens each,
-a million per second would be ~19 billion tokens per second, beyond what model providers serve.
-At that scale the product has to be mostly cache hits and precomputed per-document artifacts,
-which is exactly what the model path above is built around.
+**Toward 1,000,000 req/s.** For reads and cached answers this is a matter of fleet size. At
+~325 cached answers per API process, that is about 3,100 processes, and with three Redis
+operations per cached answer (rate limit, library version, answer) at ~100k operations per
+shard, about 30 shards, spread across regions. Uncached questions don't scale this way under
+any design: at ~19k tokens each, a million per second would be ~19 billion tokens per second,
+beyond what model providers serve. At that scale the product has to be mostly cache hits and
+precomputed per-document artifacts, which is what the model path above is built around.
 
 ## Protection already in place
 
-- Per-workspace token buckets (`model`, `upload`, `read`) run as one atomic Lua script in Redis,
-  on Redis's clock, so N replicas enforce one limit: `429 Retry-After`.
-- Per-replica admission control on model-backed requests: an immediate `503 Retry-After`, never
-  an unbounded queue.
+- Per-workspace and per-IP token buckets (`model`, `upload`, `read`) run as one atomic Lua
+  script in Redis, on Redis's clock, so N replicas enforce one limit: `429 Retry-After`.
+- Per-replica admission control on model-backed requests: an immediate `503 Retry-After`
+  instead of an unbounded queue.
 - API processes never sleep on a provider rate limit inside a request; they fail over to the
   next model. Only workers wait.
 - The answer cache fails open (a cache outage costs latency, not availability) and is excluded
