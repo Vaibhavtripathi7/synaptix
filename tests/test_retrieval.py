@@ -33,11 +33,8 @@ async def test_answerer_retrieve_with_stub_models(seeded):
     from app.retrieval.rerank import NoReranker
 
     class StubEmbedder:
-        async def embed_documents(self, texts):
+        async def embed_queries(self, texts):
             return [_vec(2) for _ in texts]
-
-        async def embed_query(self, text):
-            return _vec(2)
 
     settings = get_settings().model_copy(update={"query_expansion": False})
     answerer = Answerer(llm=None, embedder=StubEmbedder(), reranker=NoReranker(), settings=settings)

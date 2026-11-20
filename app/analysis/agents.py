@@ -109,7 +109,7 @@ async def gather_context(
     owns one connection, which cannot run queries concurrently. No query expansion and no
     reranker - a facet is already a single intent, and RRF order is good enough for a union.
     The read transaction is closed before returning, because the caller calls a model next."""
-    vectors = await answerer.embedder.embed_documents(list(facets))
+    vectors = await answerer.embedder.embed_queries(list(facets))
     best: dict[uuid.UUID, Hit] = {}
     for facet, vector in zip(facets, vectors, strict=True):
         hits = await hybrid_search(

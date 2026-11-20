@@ -239,11 +239,8 @@ async def test_no_transaction_is_open_while_a_model_runs(seeded):
             return schema(**{f: [] for f in schema.model_fields})
 
     class StubEmbedder:
-        async def embed_documents(self, texts):
+        async def embed_queries(self, texts):
             return [vec(2) for _ in texts]
-
-        async def embed_query(self, text):
-            return vec(2)
 
     async with SessionLocal() as s:
         llm = SpyLLM(s)

@@ -96,11 +96,7 @@ class Answerer:
                 queries += [q for q in extra.queries[:2] if q and q != question]
             except Exception:  # expansion is an optimisation, never a dependency
                 pass
-        vectors = (
-            await self.embedder.embed_documents(queries)
-            if len(queries) > 1
-            else [await self.embedder.embed_query(question)]
-        )
+        vectors = await self.embedder.embed_queries(queries)
         hits = await hybrid_search(
             session,
             list(zip(queries, vectors, strict=True)),

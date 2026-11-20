@@ -10,7 +10,7 @@ from app.llm.client import Gemini
 
 class Embedder(Protocol):
     async def embed_documents(self, texts: list[str]) -> list[list[float]]: ...
-    async def embed_query(self, text: str) -> list[float]: ...
+    async def embed_queries(self, texts: list[str]) -> list[list[float]]: ...
 
 
 class GeminiEmbedder:
@@ -20,8 +20,8 @@ class GeminiEmbedder:
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return await self._llm.embed(texts)
 
-    async def embed_query(self, text: str) -> list[float]:
-        return (await self._llm.embed([text], query=True))[0]
+    async def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        return await self._llm.embed(texts, query=True)
 
 
 class LocalEmbedder:
@@ -38,8 +38,9 @@ class LocalEmbedder:
         )
         return vectors.tolist()
 
-    async def embed_query(self, text: str) -> list[float]:
-        return (await self.embed_documents([text]))[0]
+    async def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        # bge-m3 embeds queries and passages the same way, with no instruction prefix.
+        return await self.embed_documents(texts)
 
 
 @cache

@@ -75,6 +75,15 @@ async def _ingest(client, pdf: bytes) -> dict:
     return (await client.get(f"/api/v1/documents/{r.json()['id']}")).json()
 
 
+def _embed_task_types(fake_gemini) -> set[str]:
+    return {
+        r["taskType"]
+        for c in fake_gemini.calls
+        if c.method == "batchEmbedContents"
+        for r in c.body["requests"]
+    }
+
+
 def _sse(body: str) -> list[tuple[str, object]]:
     events = []
     for block in body.strip().split("\n\n"):
@@ -132,6 +141,8 @@ async def test_a_question_is_answered_end_to_end(api, fake_gemini, small_pdf):
     assert body["usage"]["calls"] == 3
     assert body["usage"]["input_tokens"] == 3 * USAGE["promptTokenCount"]
     assert body["usage"]["thinking_tokens"] == 3 * USAGE["thoughtsTokenCount"]
+    # The question and its expansions are queries; embedding them as documents skews retrieval.
+    assert _embed_task_types(fake_gemini) == {"RETRIEVAL_QUERY"}
 
 
 async def test_a_streamed_answer_arrives_in_pieces_with_its_usage_at_the_end(api, small_pdf):
@@ -205,6 +216,7 @@ async def test_a_total_model_outage_degrades_one_page_not_the_document(api, fake
 
 async def test_a_study_guide_end_to_end(api, fake_gemini, small_pdf):
     doc = await _ingest(api, small_pdf)
+    fake_gemini.calls.clear()
     r = await api.post(
         "/api/v1/analyses", json={"kind": "study_guide", "document_ids": [doc["id"]]}
     )
@@ -229,6 +241,7 @@ async def test_a_study_guide_end_to_end(api, fake_gemini, small_pdf):
         c.method != "batchEmbedContents" or c.model == get_settings().embedding_model
         for c in fake_gemini.calls
     )
+    assert _embed_task_types(fake_gemini) == {"RETRIEVAL_QUERY"}, "facets are search queries"
 
 
 async def test_a_document_becoming_ready_invalidates_cached_answers(api, redis, small_pdf):

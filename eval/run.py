@@ -143,7 +143,7 @@ async def ablation(skip_rerank: bool = False) -> None:
             )
         }
         cases = [c for c in cases if c["document"] in docs]
-        vectors = await stack.embedder.embed_documents([c["question"] for c in cases])
+        vectors = await stack.embedder.embed_queries([c["question"] for c in cases])
         for name, dense, sparse, rerank in VARIANTS:
             if rerank and skip_rerank:
                 continue
