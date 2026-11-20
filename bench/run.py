@@ -94,10 +94,12 @@ async def unseed() -> None:
 
 
 def serve(workers: int) -> subprocess.Popen:
+    unlimited = json.dumps({k: [1e9, 10**9] for k in ("model", "upload", "read")})
     env = os.environ | {
         "SYNAPTIX_ENV": "prod",
         "SYNAPTIX_LOG_LEVEL": "WARNING",
-        "SYNAPTIX_RATE_LIMITS": json.dumps({k: [1e9, 10**9] for k in ("model", "upload", "read")}),
+        "SYNAPTIX_RATE_LIMITS": unlimited,
+        "SYNAPTIX_IP_RATE_LIMITS": unlimited,  # every request comes from 127.0.0.1
         "SYNAPTIX_METRICS_PORT": "9110",
         "HTTPS_PROXY": "http://127.0.0.1:9",  # nothing listens here, so egress fails locally
         "HTTP_PROXY": "http://127.0.0.1:9",
