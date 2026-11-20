@@ -37,6 +37,21 @@ async def test_hybrid_fuses_dense_and_sparse_and_expands_to_section(seeded):
         assert passages[0].heading_path == ["Test Doc", "Methods"]
 
 
+async def test_a_section_over_budget_falls_back_to_its_chunk_alone(seeded):
+    """When even the first passage's section doesn't fit, its chunk is used alone. It must not
+    then stand for the section: later hits from it would be folded in without their text, and a
+    citation would highlight blocks the model never saw."""
+    async with SessionLocal() as s:
+        hits = await hybrid_search(
+            s, [("isochrone drawbacks", _vec(2))], document_ids=[seeded], k=10
+        )
+        first = hits[0].chunk
+        passages = build_context(hits, budget_tokens=1)  # below even the short section
+    assert [p.chunk_ids for p in passages] == [[first.id]]
+    assert (passages[0].page_start, passages[0].page_end) == (first.page_start, first.page_end)
+    assert passages[0].text == first.content
+
+
 async def test_answerer_retrieve_with_stub_models(seeded):
     """Covers the retrieve() -> search() -> context path without any model calls."""
     settings = get_settings().model_copy(update={"query_expansion": False})

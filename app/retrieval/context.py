@@ -49,7 +49,9 @@ def build_context(hits: list[Hit], budget_tokens: int) -> list[Passage]:
         if spent + cost > budget_tokens:
             if passages:
                 break
-            text, cost = c.content, c.token_count  # never return an empty context
+            # Never return an empty context: fall back to the chunk alone. It then covers only
+            # itself, not the section, so it must not take the section's pages or later hits.
+            expand, text, cost = False, c.content, c.token_count
         spent += cost
         p = Passage(
             n=len(passages) + 1,
