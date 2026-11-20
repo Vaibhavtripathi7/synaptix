@@ -166,21 +166,37 @@ class S3Storage:
             now=datetime.now(UTC),
         )
 
-    async def _send(self, method: str, url: str, body: bytes = b"", headers=None) -> httpx.Response:
+    async def _send(
+        self,
+        method: str,
+        url: str,
+        body: bytes = b"",
+        headers: dict[str, str] | None = None,
+        *,
+        missing_ok: bool = False,
+    ) -> httpx.Response:
+        """Raises on any error status. `missing_ok` lets a 404 through, for reads and deletes
+        only: a PUT to a missing bucket also answers 404."""
         r = await self._http.request(
             method, url, content=body, headers=self._signed(method, url, body, headers)
         )
-        if r.status_code >= 300 and r.status_code != 404:
+        if r.status_code >= 300 and not (missing_ok and r.status_code == 404):
             raise RuntimeError(
                 f"S3 {method} {urlsplit(url).path} -> {r.status_code}: {r.text[:300]}"
             )
         return r
 
     async def ensure_bucket(self) -> None:
-        """Development convenience (MinIO): create the bucket if it is missing. In production the
-        bucket belongs to infrastructure and this is a cheap no-op."""
-        r = await self._http.request("PUT", self._url(), headers=self._signed("PUT", self._url()))
-        if r.status_code not in (200, 409):  # 409: already exists / already owned
+        """Creates the bucket if it doesn't exist, for local development. It checks first, so
+        credentials that may not create buckets still work against one that exists."""
+        url = self._url()
+        r = await self._http.request("HEAD", url, headers=self._signed("HEAD", url))
+        if r.status_code == 200:
+            return
+        if r.status_code != 404:
+            raise RuntimeError(f"S3 could not check bucket {self._bucket}: {r.status_code}")
+        r = await self._http.request("PUT", url, headers=self._signed("PUT", url))
+        if r.status_code not in (200, 409):  # 409: another process created it meanwhile
             raise RuntimeError(
                 f"S3 could not create bucket {self._bucket}: {r.status_code} {r.text[:200]}"
             )
@@ -189,7 +205,7 @@ class S3Storage:
         await self._send("PUT", self._url(key), data, {"content-type": content_type})
 
     async def get(self, key: str) -> bytes:
-        r = await self._send("GET", self._url(key))
+        r = await self._send("GET", self._url(key), missing_ok=True)
         if r.status_code == 404:
             raise FileNotFoundError(key)
         return r.content
@@ -208,7 +224,7 @@ class S3Storage:
             token = root.findtext(f"{_S3_NS}NextContinuationToken") or ""
             if not token:
                 break
-        await asyncio.gather(*(self._send("DELETE", self._url(k)) for k in keys))
+        await asyncio.gather(*(self._send("DELETE", self._url(k), missing_ok=True) for k in keys))
 
     async def response(
         self, key: str, media_type: str, range_header: str | None, filename: str | None = None

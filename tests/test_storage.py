@@ -179,6 +179,16 @@ async def test_s3_rejects_a_wrong_secret():
     await bad.close()
 
 
+async def test_s3_writing_to_a_missing_bucket_fails():
+    """S3 answers a PUT to a missing bucket with 404. Treating every 404 as fine, as reads may,
+    once made such an upload look stored."""
+    await (await _s3()).close()  # the server is up
+    store = S3Storage(s3_settings(s3_bucket="no-such-bucket"))
+    with pytest.raises(RuntimeError, match="404"):
+        await store.put("doc/source.pdf", b"x", "application/pdf")
+    await store.close()
+
+
 async def test_s3_keys_with_awkward_characters_round_trip(s3):
     key = "doc4/figures/a key with spaces+plus=eq&amp;$dollar~tilde.png"
     await s3.put(key, b"bytes", "image/png")
