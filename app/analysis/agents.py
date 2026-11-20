@@ -210,15 +210,8 @@ def _merge(fragments: list[BaseModel]) -> BaseModel:
             continue
         seen: dict[str, object] = {}
         for item in (i for v in values for i in v):
-            key = (
-                (
-                    getattr(item, "name", None)
-                    or getattr(item, "question", None)
-                    or getattr(item, "text", "")
-                )
-                .strip()
-                .casefold()
-            )
+            label = getattr(item, "name", None) or getattr(item, "question", None) or item.text
+            key = label.strip().casefold()
             if key and key not in seen:
                 seen[key] = item
         merged[field] = list(seen.values())
@@ -277,7 +270,9 @@ def _checked(output: BaseModel, passages: list[Passage]) -> BaseModel:
     planted by an injection."""
     allowed = {p.n for p in passages}
     for field in type(output).model_fields:
-        for item in getattr(output, field) if isinstance(getattr(output, field), list) else []:
-            if isinstance(getattr(item, "evidence", None), list):
-                item.evidence = [n for n in item.evidence if n in allowed]
+        items = getattr(output, field)
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            item.evidence = [n for n in item.evidence if n in allowed]
     return output

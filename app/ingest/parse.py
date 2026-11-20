@@ -16,7 +16,7 @@ _SKIP = {"page-header", "page-footer"}
 _MIN_FIGURE_PT = 40  # ignore icons / rules
 _MIN_PAGE_TEXT = 40  # chars; below this a page is treated as scanned
 _FIGURE_DPI = 110
-_HEADING_RE = re.compile(r"^(#+)\s*(.*?)\s*$", re.S)
+_HEADING_RE = re.compile(r"^(#+)\s*(.*?)\s*$", re.DOTALL)
 
 
 @dataclass(slots=True)
