@@ -201,6 +201,13 @@ async def test_an_answer_stored_while_a_request_was_on_its_way_is_not_recomputed
     assert sorted(r.json()["cached"] for r in responses) == [False, True]
 
 
+async def test_concurrent_requests_agree_on_one_library_version(cache_redis):
+    cache = AnswerCache(cache_redis, ttl_s=60)
+    versions = await asyncio.gather(*(cache.mint_version("ws") for _ in range(10)))
+    assert len(set(versions)) == 1
+    assert (await cache_redis.get("lib:ws")).decode() == versions[0]
+
+
 async def test_a_leader_cancelled_while_it_registers_releases_its_followers():
     """Registering as leader is followed by a read. A request cancelled during that read never
     reaches the code that stands a leader down, so `follow` must, or everyone who joined it waits

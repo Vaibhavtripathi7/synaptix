@@ -81,11 +81,15 @@ class AnswerCache:
             return token
         ANSWER_CACHE.labels("miss").inc()
         try:
-            await self._redis.set(f"lib:{workspace}", token, nx=True, ex=_VERSION_TTL_S)
-            return (await self._redis.get(f"lib:{workspace}") or token.encode()).decode()
+            # NX with GET (Redis 7) sets and reads in one atomic step: the old value if another
+            # request already set one, None if this token won.
+            current = await self._redis.set(
+                f"lib:{workspace}", token, nx=True, get=True, ex=_VERSION_TTL_S
+            )
         except (RedisError, OSError) as exc:
             log.warning("cache.unavailable", error=str(exc))
             return token
+        return current.decode() if current else token
 
     async def get(self, key: str) -> dict | None:
         if not self._ttl:
