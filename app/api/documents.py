@@ -124,17 +124,24 @@ async def upload(
                 Document.workspace_id == workspace, Document.content_hash == digest
             )
         )
-    # After the commit, so a request that lost the insert race writes nothing.
-    await storage.put(doc.storage_key, data, "application/pdf")
-    # The key travels in the job payload and is never written to Postgres. The queue Redis has
-    # no persistence and the worker keeps no job results, so it is gone when the job finishes.
-    await queue.enqueue_job(
-        "ingest",
-        str(doc.id),
-        key,
-        request_id=current_request_id(),
-        _job_id=f"ingest:{doc.id}",  # arq refuses a duplicate while one is queued or running
-    )
+    try:
+        # After the commit, so a request that lost the insert race writes nothing.
+        await storage.put(doc.storage_key, data, "application/pdf")
+        # The key travels in the job payload and is never written to Postgres. The queue Redis
+        # has no persistence and the worker keeps no job results, so it is gone when the job ends.
+        await queue.enqueue_job(
+            "ingest",
+            str(doc.id),
+            key,
+            request_id=current_request_id(),
+            _job_id=f"ingest:{doc.id}",  # arq refuses a duplicate while one is queued or running
+        )
+    except Exception:
+        # Left queued, nothing would ever ingest it, and a re-upload would return it unchanged.
+        # Failed, a re-upload retries it and the purge job eventually removes it.
+        doc.status, doc.error = DocStatus.failed, "the upload was interrupted; upload it again"
+        await session.commit()
+        raise
     return doc
 
 

@@ -6,6 +6,7 @@ comparison:  facets(doc A) + facets(doc B)  ->  comparison
 Results are stored as JSON with the passages each stage used, so a client can resolve every
 `evidence` number to a page range of the source document."""
 
+import asyncio
 import uuid
 from datetime import UTC, datetime
 
@@ -61,6 +62,14 @@ async def run_analysis(run_id: uuid.UUID, answerer: Answerer) -> None:
                 )
                 run.result = {"comparison": _stage(cmp, passages)}
             run.status = RunStatus.done
+        except asyncio.CancelledError:
+            # The job timed out or the worker is stopping. Without this the run stays running
+            # and a client polling it waits forever. Shielded so the write itself completes.
+            log.warning("analysis.cancelled", run_id=str(run_id))
+            run.status, run.error = RunStatus.failed, "the analysis was interrupted; run it again"
+            run.finished_at = datetime.now(UTC)
+            await asyncio.shield(session.commit())
+            raise
         except Exception as exc:
             log.exception("analysis.failed", run_id=str(run_id))
             run.status, run.error = RunStatus.failed, f"{type(exc).__name__}: {exc}"[:2000]

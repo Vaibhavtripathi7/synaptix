@@ -4,6 +4,7 @@ Upload -> worker ingestion -> questions -> study guides, with the model client's
 rate-limit handling and token accounting all running for real. No network, no quota: the
 conftest guard would fail any test that tried to reach Google."""
 
+import asyncio
 import hashlib
 import json
 import re
@@ -13,6 +14,7 @@ import httpx
 import pytest
 from sqlalchemy import select, text
 
+from app.analysis import agents
 from app.core.limits import Admission, RateLimiter
 from app.core.settings import get_settings
 from app.db.models import Chunk, Element, ElementKind, Section
@@ -242,6 +244,55 @@ async def test_a_study_guide_end_to_end(api, fake_gemini, small_pdf):
         for c in fake_gemini.calls
     )
     assert _embed_task_types(fake_gemini) == {"RETRIEVAL_QUERY"}, "facets are search queries"
+
+
+async def _queue_down(*args, **kwargs):
+    raise ConnectionError("queue unavailable")
+
+
+async def test_an_upload_that_cannot_be_queued_fails_and_can_be_retried(api, small_pdf):
+    """The row is committed before the file is stored and the job queued. If either step fails,
+    the document must not stay queued: nothing would ever ingest it, and re-uploading a queued
+    document returns it unchanged."""
+    upload = {"file": ("e2e.pdf", small_pdf, "application/pdf")}
+    app.state.queue.enqueue_job = _queue_down  # this test's own FakeQueue
+    with pytest.raises(ConnectionError):
+        await api.post("/api/v1/documents", files=upload)
+    [doc] = (await api.get("/api/v1/documents")).json()
+    assert doc["status"] == "failed"
+
+    del app.state.queue.enqueue_job  # the queue is back
+    r = await api.post("/api/v1/documents", files=upload)
+    assert r.status_code == 202 and r.json()["status"] == "queued"
+    assert [name for name, _, _ in app.state.queue.jobs] == ["ingest"]
+
+
+async def test_an_analysis_that_cannot_be_queued_is_marked_failed(api, small_pdf):
+    doc = await _ingest(api, small_pdf)
+    app.state.queue.enqueue_job = _queue_down
+    with pytest.raises(ConnectionError):
+        await api.post(
+            "/api/v1/analyses", json={"kind": "study_guide", "document_ids": [doc["id"]]}
+        )
+    [run] = (await api.get("/api/v1/analyses")).json()
+    assert run["status"] == "failed", "a client polling a queued run would wait forever"
+
+
+async def test_a_cancelled_analysis_is_marked_failed(api, small_pdf, monkeypatch):
+    """A job cut off by its timeout or by a stopping worker must not leave its run running."""
+    doc = await _ingest(api, small_pdf)
+    r = await api.post(
+        "/api/v1/analyses", json={"kind": "study_guide", "document_ids": [doc["id"]]}
+    )
+
+    async def cancelled(*args, **kwargs):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(agents, "run_mapped_agent", cancelled)
+    with pytest.raises(asyncio.CancelledError):
+        await _run_queued(api)
+    run = (await api.get(f"/api/v1/analyses/{r.json()['id']}")).json()
+    assert run["status"] == "failed" and "interrupted" in run["error"]
 
 
 async def test_a_document_becoming_ready_invalidates_cached_answers(api, redis, small_pdf):
