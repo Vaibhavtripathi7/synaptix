@@ -141,6 +141,8 @@ def _response(text: str, model: str, *, final: bool) -> dict:
     if final:
         response["candidates"][0]["finishReason"] = "STOP"
         response["usageMetadata"] = USAGE | {"totalTokenCount": sum(USAGE.values())}
+    else:  # earlier chunks carry the prompt's token count, as the real API's do
+        response["usageMetadata"] = {"promptTokenCount": USAGE["promptTokenCount"]}
     return response
 
 

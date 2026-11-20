@@ -192,6 +192,17 @@ async def test_a_daily_quota_fails_over_and_tokens_go_to_the_model_that_answered
     assert set(ledger.by_model) == {fallback}, "tokens attributed to a model that never answered"
 
 
+async def test_a_stream_abandoned_midway_still_records_its_tokens(fake_gemini):
+    """A client that disconnects mid-answer has still spent the prompt's tokens."""
+    from app.core import usage
+
+    ledger = usage.begin()
+    stream = answer_module.answerer_for("test-key").llm.stream("hello")
+    await anext(stream)
+    await stream.aclose()
+    assert ledger.calls == 1 and ledger.input_tokens == USAGE["promptTokenCount"]
+
+
 async def test_a_per_minute_limit_is_waited_out_on_the_same_model(fake_gemini, monkeypatch):
     from app.llm import client as client_module
 

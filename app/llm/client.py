@@ -205,14 +205,16 @@ class Gemini:
 
         async with self._sem:
             model, (it, first) = await self._call(self._chains[strong], open_stream, "stream")
-            meta = None  # the final chunk carries the totals for the whole stream
+            meta = None  # the latest counts seen; the final chunk carries the stream's totals
             chunk = first
-            while chunk is not None:
-                meta = chunk.usage_metadata or meta
-                if chunk.text:
-                    yield chunk.text
-                chunk = await anext(it, None)
-            self._record(model, meta)
+            try:
+                while chunk is not None:
+                    meta = chunk.usage_metadata or meta
+                    if chunk.text:
+                        yield chunk.text
+                    chunk = await anext(it, None)
+            finally:  # also when the consumer stops early: those tokens were still spent
+                self._record(model, meta)
 
     async def embed(self, texts: list[str], *, query: bool = False) -> list[list[float]]:
         """Embeds in batches of 64 (API cap is 100). Truncates to the configured dimension
