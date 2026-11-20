@@ -11,6 +11,7 @@ import re
 import secrets
 
 import httpx
+import pymupdf
 import pytest
 from sqlalchemy import select, text
 
@@ -19,6 +20,7 @@ from app.core.limits import Admission, RateLimiter
 from app.core.settings import get_settings
 from app.db.models import Chunk, Element, ElementKind, Section
 from app.db.session import SessionLocal
+from app.ingest import pipeline as ingest_pipeline
 from app.main import app
 from app.rag import answer as answer_module
 from app.rag.cache import AnswerCache
@@ -127,6 +129,24 @@ async def test_ingestion_end_to_end(api, fake_gemini, small_pdf):
     assert "Scanned heading 0" in headings, "the OCR'd page's heading must become a section"
     assert any(OCR_TEXT in c.content for c in chunks), "OCR text must be retrievable"
     assert all(f == FIGURE for f in figures)
+
+
+async def test_a_pdf_with_no_text_fails_instead_of_becoming_ready(api, monkeypatch):
+    """Ready with nothing indexed, a document would answer every question with "no indexed
+    content" while claiming to be ready."""
+    blank = pymupdf.open()
+    blank.new_page()
+
+    async def no_ocr(parsed, llm, batch_pages):
+        return 0
+
+    monkeypatch.setattr(ingest_pipeline, "enrich", no_ocr)
+    upload = {"file": ("blank.pdf", blank.tobytes(), "application/pdf")}
+    r = await api.post("/api/v1/documents", files=upload)
+    with pytest.raises(ValueError, match="no text"):
+        await _run_queued(api)
+    doc = (await api.get(f"/api/v1/documents/{r.json()['id']}")).json()
+    assert doc["status"] == "failed" and "no text" in doc["error"]
 
 
 async def test_a_question_is_answered_end_to_end(api, fake_gemini, small_pdf):

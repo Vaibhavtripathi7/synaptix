@@ -79,6 +79,8 @@ async def _run(session, doc: Document, storage, llm, embedder, settings: Setting
     drafts = chunk_sections(
         parsed.blocks, sections, settings.chunk_tokens, settings.chunk_overlap_tokens
     )
+    if not drafts:  # ready with nothing indexed, every question about it would find nothing
+        raise ValueError("no text could be extracted from this PDF")
 
     await stage(DocStatus.embedding)
     vectors = await embedder.embed_documents([c.content for c in drafts])
