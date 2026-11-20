@@ -93,7 +93,7 @@ async def storage(request, tmp_path):
 
 
 async def _serve(response, range_header: str | None = None) -> tuple[int, dict, bytes]:
-    """Runs a Response as ASGI and collects it - FileResponse reads Range from the scope."""
+    """Runs a Response as ASGI and collects it, since FileResponse reads Range from the scope."""
     headers = [(b"range", range_header.encode())] if range_header else []
     scope = {"type": "http", "method": "GET", "headers": headers, "path": "/"}
     messages = []
