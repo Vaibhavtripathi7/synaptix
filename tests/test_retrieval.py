@@ -1,10 +1,21 @@
 """Hybrid search + context building against the live database (skipped when it is not up).
 Vectors are synthetic, so this exercises the SQL, fusion and expansion logic, not the models."""
 
+from types import SimpleNamespace
+
+from app.core.settings import get_settings
 from app.db.session import SessionLocal
+from app.rag import answer as answer_module
+from app.rag.answer import Answerer
 from app.retrieval.context import build_context
 from app.retrieval.hybrid import hybrid_search
+from app.retrieval.rerank import NoReranker
 from tests.conftest import vec as _vec
+
+
+class StubEmbedder:
+    async def embed_queries(self, texts):
+        return [_vec(2) for _ in texts]
 
 
 async def test_hybrid_fuses_dense_and_sparse_and_expands_to_section(seeded):
@@ -28,14 +39,6 @@ async def test_hybrid_fuses_dense_and_sparse_and_expands_to_section(seeded):
 
 async def test_answerer_retrieve_with_stub_models(seeded):
     """Covers the retrieve() -> search() -> context path without any model calls."""
-    from app.core.settings import get_settings
-    from app.rag.answer import Answerer
-    from app.retrieval.rerank import NoReranker
-
-    class StubEmbedder:
-        async def embed_queries(self, texts):
-            return [_vec(2) for _ in texts]
-
     settings = get_settings().model_copy(update={"query_expansion": False})
     answerer = Answerer(llm=None, embedder=StubEmbedder(), reranker=NoReranker(), settings=settings)
     async with SessionLocal() as s:
@@ -43,6 +46,26 @@ async def test_answerer_retrieve_with_stub_models(seeded):
     assert r.queries == ["isochrone drawbacks"]
     assert r.candidates == 3 and len(r.passages) == 1
     assert r.passages[0].n == 1
+
+
+async def test_a_failed_expansion_falls_back_to_the_question_and_is_logged(seeded, monkeypatch):
+    """Expansion is optional, so its failure must not fail the search. It must still show up
+    in the logs, or a broken expansion would quietly cost recall on every question."""
+
+    class FailingLLM:
+        async def generate_structured(self, *args, **kwargs):
+            raise RuntimeError("model outage")
+
+    warnings = []
+    monkeypatch.setattr(
+        answer_module, "log", SimpleNamespace(warning=lambda event, **kw: warnings.append(event))
+    )
+    settings = get_settings().model_copy(update={"query_expansion": True})
+    answerer = Answerer(FailingLLM(), StubEmbedder(), NoReranker(), settings)
+    async with SessionLocal() as s:
+        r = await answerer.retrieve(s, "isochrone drawbacks", [seeded])
+    assert r.queries == ["isochrone drawbacks"] and r.passages
+    assert warnings == ["query.expansion_failed"]
 
 
 async def test_keyword_search_matches_questions_not_just_exact_term_sets(seeded):

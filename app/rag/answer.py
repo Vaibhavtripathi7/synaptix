@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Literal
 
+import structlog
 from pydantic import BaseModel, SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,8 @@ from app.llm.untrusted import Fence
 from app.retrieval.context import Passage, build_context, render
 from app.retrieval.hybrid import Hit, hybrid_search
 from app.retrieval.rerank import Reranker, build_reranker
+
+log = structlog.get_logger()
 
 _EXPAND_SYSTEM = (
     "Rewrite the user's question as two alternative search queries that use different "
@@ -94,8 +97,8 @@ class Answerer:
                     prompt, _Queries, system=_EXPAND_SYSTEM + fence.rule
                 )
                 queries += [q for q in extra.queries[:2] if q and q != question]
-            except Exception:  # expansion is an optimisation, never a dependency
-                pass
+            except Exception as exc:  # optional: search goes on with the question alone
+                log.warning("query.expansion_failed", error=str(exc))
         vectors = await self.embedder.embed_queries(queries)
         hits = await hybrid_search(
             session,
