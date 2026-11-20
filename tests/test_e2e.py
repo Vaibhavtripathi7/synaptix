@@ -315,6 +315,19 @@ async def test_a_cancelled_analysis_is_marked_failed(api, small_pdf, monkeypatch
     assert run["status"] == "failed" and "interrupted" in run["error"]
 
 
+async def test_an_analysis_of_a_document_deleted_while_queued_fails(api, small_pdf):
+    """Deleting a document after its analysis was queued leaves nothing to analyse. The run must
+    fail with that reason, not finish with an empty outline."""
+    doc = await _ingest(api, small_pdf)
+    r = await api.post(
+        "/api/v1/analyses", json={"kind": "study_guide", "document_ids": [doc["id"]]}
+    )
+    assert (await api.delete(f"/api/v1/documents/{doc['id']}")).status_code == 204
+    await _run_queued(api)
+    run = (await api.get(f"/api/v1/analyses/{r.json()['id']}")).json()
+    assert run["status"] == "failed" and "no indexed content" in run["error"]
+
+
 async def test_a_document_becoming_ready_invalidates_cached_answers(api, redis, small_pdf):
     """The worker's side of invalidation, end to end: once a new document is ready, a question
     over the whole library is answered afresh, because the library it was answered from changed."""

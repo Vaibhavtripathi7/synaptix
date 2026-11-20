@@ -167,8 +167,8 @@ async def run_mapped_agent(
 ) -> tuple[BaseModel, list[Passage]]:
     """Maps the agent over the whole document in batches and merges the fragments."""
     passages = await document_passages(session, document_ids)
-    if not passages:
-        return agent.schema.model_construct(), []
+    if not passages:  # a ready document always has chunks, so it was deleted after queueing
+        raise LookupError("the document has no indexed content; it may have been deleted")
     batches = pack_by_tokens(passages, _CONTEXT_TOKENS, lambda p: p.text)
 
     async def one(batch: list[Passage]) -> BaseModel:
