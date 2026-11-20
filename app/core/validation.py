@@ -31,9 +31,9 @@ def clean_filename(name: str | None, default: str = "document.pdf") -> str:
     if not text:
         return default
     if len(text) > _MAX_FILENAME:
-        stem, dot, ext = text.rpartition(".")
-        keep = ext if dot and len(ext) <= 10 else ""
-        text = text[: _MAX_FILENAME - len(keep) - 1].rstrip() + ("." + keep if keep else "")
+        _, dot, ext = text.rpartition(".")
+        suffix = "." + ext if dot and len(ext) <= 10 else ""
+        text = text[: _MAX_FILENAME - len(suffix)].rstrip() + suffix
     return text
 
 
