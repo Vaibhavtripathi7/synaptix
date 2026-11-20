@@ -138,8 +138,10 @@ def _pack(
         for toks in _windows(_enc.encode(b.content), budget, overlap):
             if window and len(window) + len(_SEP) + len(toks) > budget:
                 out.append(_draft(s_idx, ElementKind.text, prefix, window, pages, members))
-                carry = window[-overlap:] if overlap + len(toks) <= budget else []
-                window, members, pages = carry, members[-1:], pages[-1:]
+                if overlap and overlap + len(toks) <= budget:
+                    window, members, pages = window[-overlap:], members[-1:], pages[-1:]
+                else:  # carry nothing, so claim nothing: the next chunk starts clean
+                    window, members, pages = [], [], []
             window += (_SEP if window else []) + toks
             members.append(i)
             pages.append(b.page)

@@ -75,6 +75,21 @@ def test_chunks_respect_budget_and_isolate_tables_and_figures():
     assert " ".join(tail) in text_chunks[1].content
 
 
+def test_without_overlap_a_chunk_holds_exactly_its_own_blocks():
+    """`window[-0:]` is the whole window, so overlap 0 once carried each chunk into the next. A
+    chunk that carried no overlap also still claimed the previous block, so a citation could
+    highlight text the chunk doesn't contain."""
+    paras = [_t(" ".join([f"para{p}"] * 40), page=p) for p in range(1, 6)]
+    blocks = [_h("Notes", 2), *paras]
+    chunks = chunk_sections(blocks, build_sections(blocks, None), max_tokens=120, overlap=0)
+
+    assert len(chunks) > 1 and all(c.token_count <= 120 for c in chunks)
+    for c in chunks:
+        named = {int(w.removeprefix("para")) for w in c.content.split() if w.startswith("para")}
+        assert {blocks[i].page for i in c.block_idx} == named
+        assert (c.page_start, c.page_end) == (min(named), max(named))
+
+
 async def test_scanned_pages_are_transcribed_in_one_batched_call():
     """Batching is the cost lever: N scanned pages must cost one request, and each page must
     receive its own transcription even if the model returns them out of order."""
