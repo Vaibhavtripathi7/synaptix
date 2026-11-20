@@ -1,5 +1,5 @@
 from app.db.models import ElementKind
-from app.ingest.chunk import build_sections, chunk_sections, count_tokens
+from app.ingest.chunk import build_sections, chunk_sections, count_tokens, pack_by_tokens
 from app.ingest.parse import Block, _drop_running_heads, parse_pdf
 
 
@@ -88,6 +88,13 @@ def test_without_overlap_a_chunk_holds_exactly_its_own_blocks():
         named = {int(w.removeprefix("para")) for w in c.content.split() if w.startswith("para")}
         assert {blocks[i].page for i in c.block_idx} == named
         assert (c.page_start, c.page_end) == (min(named), max(named))
+
+
+def test_packing_keeps_order_and_budget_and_isolates_an_oversized_item():
+    small, big = "one two three", " ".join(["word"] * 50)
+    batches = pack_by_tokens([small, small, big, small], budget=10)
+    assert batches == [[small, small], [big], [small]]
+    assert pack_by_tokens([], budget=10) == []
 
 
 async def test_scanned_pages_are_transcribed_in_one_batched_call():

@@ -18,7 +18,7 @@ from sqlalchemy.orm import selectinload
 from app.analysis.schemas import PaperComparison, PracticeSet, StudyOutline
 from app.db.models import Chunk
 from app.db.session import end_read
-from app.ingest.chunk import count_tokens
+from app.ingest.chunk import pack_by_tokens
 from app.llm.untrusted import Fence
 from app.rag.answer import Answerer
 from app.retrieval.context import Passage, build_context, render
@@ -157,19 +157,6 @@ async def document_passages(session: AsyncSession, document_ids: list[uuid.UUID]
     ]
 
 
-def _batch(passages: list[Passage], budget: int) -> list[list[Passage]]:
-    batches: list[list[Passage]] = [[]]
-    spent = 0
-    for p in passages:
-        cost = count_tokens(p.text)
-        if spent + cost > budget and batches[-1]:
-            batches.append([])
-            spent = 0
-        batches[-1].append(p)
-        spent += cost
-    return [b for b in batches if b]
-
-
 async def run_mapped_agent(
     agent: Agent,
     answerer: Answerer,
@@ -182,7 +169,7 @@ async def run_mapped_agent(
     passages = await document_passages(session, document_ids)
     if not passages:
         return agent.schema.model_construct(), []
-    batches = _batch(passages, _CONTEXT_TOKENS)
+    batches = pack_by_tokens(passages, _CONTEXT_TOKENS, lambda p: p.text)
 
     async def one(batch: list[Passage]) -> BaseModel:
         fence = Fence()

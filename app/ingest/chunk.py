@@ -6,6 +6,7 @@ a hit maps to one concrete element. Every chunk is prefixed with its heading pat
 the embedding the context a bare paragraph lacks.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import groupby
 
@@ -19,6 +20,22 @@ _enc = tiktoken.get_encoding("cl100k_base")
 
 def count_tokens(text: str) -> int:
     return len(_enc.encode(text))
+
+
+def pack_by_tokens[T](items: list[T], budget: int, text: Callable[[T], str] = str) -> list[list[T]]:
+    """Groups items, in order, into batches of at most `budget` tokens. An item bigger than the
+    budget gets a batch to itself."""
+    batches: list[list[T]] = []
+    spent = 0
+    for item in items:
+        cost = count_tokens(text(item))
+        if batches and spent + cost <= budget:
+            batches[-1].append(item)
+            spent += cost
+        else:
+            batches.append([item])
+            spent = cost
+    return batches
 
 
 @dataclass(slots=True)
