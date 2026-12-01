@@ -50,3 +50,20 @@ question. Times in seconds. "models" is expand / rerank / answer.
 | What is the power factor of an RL circui | 1.8 | 3.1 | 1.2 | 1.3 | gemini-3.5-flash-lite / gemini-3.5-flash-lite / gemini-3.5-flash-lite | 3 |
 | What happens at resonance in a series RL | 2.0 | 3.9 | 0.7 | 1.6 | gemini-3.5-flash-lite / gemini-3.5-flash-lite / gemini-3.5-flash-lite | 3 |
 | How is the phasor diagram of a series RC | 2.0 | 3.0 | 1.0 | 1.1 | gemini-3.5-flash-lite / gemini-3.5-flash-lite / gemini-3.5-flash-lite | 3 |
+
+### A local ONNX cross-encoder reranker (rejected)
+
+`cross-encoder/ms-marco-MiniLM-L6-v2`, fp32 ONNX through the already-installed onnxruntime, 2
+threads pinned to 2 cores, the same 40 candidates (no expansion) for both rerankers:
+
+| question | ONNX time (s) | ONNX vs LLM top 8 | LLM vs LLM (two runs) |
+|---|---|---|---|
+| power factor of an RL circuit | 20.8 | 5/8 | 4/8 |
+| resonance in a series RLC circuit | 32.9 | 3/8 | 6/8 |
+| phasor diagram of a series RC circuit | 16.5 | 5/8 | 4/8 |
+
+Rejected on speed: to be worth it, it had to finish in under 1.5 s. 40 pairs of up to 512 tokens is about 20k tokens
+through the model, roughly a TFLOP, which two cores can't do quickly; the LLM reranker takes about
+3 s. Its agreement with the LLM (4.3/8 on average) is close to the LLM's agreement with itself
+(4.7/8), which says the listwise LLM rerank is itself noisy at the boundary of the top 8. That is
+for the eval re-run to quantify. `tokenizers` was removed again.
