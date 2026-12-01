@@ -3,9 +3,14 @@
 A study and research workbench. Upload lecture notes, slides and papers, ask questions across
 them, and get answers that cite the page they came from. Scanned and handwritten pages are
 transcribed to Markdown and LaTeX by a vision model and indexed like everything else. Clicking a
-citation highlights the exact block on the rendered page. Study guides cover every chunk of a
-document, comparisons retrieve the same facets from both papers, and every point in either links
-back to the passages it rests on.
+citation opens the page it came from, and on a typed page highlights the exact block. Study guides
+cover every chunk of a document, comparisons retrieve the same facets from both papers, and every
+point in either links back to the passages it rests on.
+
+Live at <https://synaptix-vaibhav.indiasouthcentral.cloudapp.azure.com> (the app is at `/app/`),
+on one small VM since December 2026. Visitors bring their own free Gemini key; invited visitors
+get a invite link instead. Stage-by-stage timings, on a laptop and on the server, are in
+[`bench/latency.md`](bench/latency.md).
 
 ## Architecture
 
@@ -37,7 +42,7 @@ cp .env.example .env            # add SYNAPTIX_GOOGLE_API_KEY (or a Vertex proje
 uv sync                         # project-local Python 3.12 and dependencies in ./.venv
 make infra                      # Postgres :5433, Redis :6380/:6381, S3 :9005 (non-default ports)
 make migrate
-make api                        # http://localhost:8000 (UI), http://localhost:8000/docs (API)
+make api                        # http://localhost:8000 (landing), /app/ (UI), /docs (API)
 make worker                     # in a second terminal
 ```
 
@@ -75,8 +80,8 @@ whole instance behind `Authorization: Bearer`; the UI asks for the key once and 
 Synaptix is designed to be hosted for strangers at no model cost to the operator.
 
 - **Anonymous workspaces.** Each browser generates a 256-bit token on its first visit, and the
-  token is the library: every document, chunk, figure and analysis is scoped to it through one
-  ownership check that all routes share. Only its SHA-256 is stored, so a copy of the database
+  token is the library: every document, chunk, figure and analysis is scoped to it through two
+  checks that all routes share, one for reading and a stricter one for changing. Only its SHA-256 is stored, so a copy of the database
   grants no access. A document in another workspace is a 404, not a 403. Uploads are
   deduplicated per workspace, since a global content hash would hand one user's upload to
   another.
@@ -99,8 +104,16 @@ Synaptix is designed to be hosted for strangers at no model cost to the operator
   its locks, and a migration queued behind them blocks every other query. Every retrieval path
   ends its transaction before calling a model, a test checks it, and migrations run with
   `lock_timeout` so a blocked deploy fails fast instead of freezing the app.
+- **Invite links.** An operator can give someone a link that spends a demo key instead of
+  theirs: a pass allows a number of questions and one small upload, expires, and can be revoked.
+  Only the code's SHA-256 is stored, each question is charged in one conditional `UPDATE` and
+  refunded if the model fails, and a daily budget across all passes keeps them under the key's
+  quota. A valid pass also opens a read-only sample library, whose suggested questions are
+  answered once and cached for every pass. The demo key is never used without a pass.
+  `docs/deploy.md` (step 7) sets it up.
 
-These guarantees are tested in `tests/test_workspaces.py`.
+These guarantees are tested in `tests/test_workspaces.py`, the passes in
+`tests/test_passes.py` and `tests/test_demo_access.py`.
 
 ### Retrieval
 
@@ -131,9 +144,14 @@ layer never reach a vision model.
 
 ### Resilience
 
-`app/llm/client.py` retries transport errors in place, waits out per-minute rate limits using the
-API's own `retryDelay`, and fails over to the next model in `SYNAPTIX_LLM_FALLBACK_MODELS` on
-daily-quota 429s and 503s. Enrichment degrades per element (a figure that can't be described
+`app/llm/client.py` gives every model attempt a deadline: a model that misses it, or returns 503,
+fails over to the next in the chain and is tried last for the next 30 seconds, so the following
+stages of the same question don't wait on it again. On 2026-12-01, before this, one call held a
+question for 344.7 s; the same question now takes 5-6 s. Query expansion and reranking are
+optional, each with a total budget, and are skipped rather than waited for. Transport errors are
+retried in place, per-minute rate limits are waited out (up to three in a row, in workers) using
+the API's own `retryDelay`, and daily-quota 429s fail over to the next model in
+`SYNAPTIX_LLM_FALLBACK_MODELS`. Enrichment degrades per element (a figure that can't be described
 keeps its caption) instead of failing the document, and a failed query expansion falls back to
 the question alone. A document or analysis that can't be stored or queued after its row is
 committed, or whose job is cancelled, ends in `failed` with a message to try again, and a worker
