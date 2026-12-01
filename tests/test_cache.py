@@ -189,8 +189,8 @@ async def test_an_answer_stored_while_a_request_was_on_its_way_is_not_recomputed
             await stored.wait()  # and that one only once the leader has stored and stood down
         return await searchable(*args)
 
-    async def put_then_signal(key, value):
-        await put(key, value)
+    async def put_then_signal(key, value, **kwargs):
+        await put(key, value, **kwargs)
         stored.set()
 
     monkeypatch.setattr(query_module, "_searchable", staged_searchable)

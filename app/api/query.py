@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
@@ -95,6 +95,16 @@ async def _searchable(
     return ids
 
 
+_SHARED_TTL_S = 30 * 86_400  # sample-library answers: kept a month, until a sample changes
+
+
+async def _all_in(session: AsyncSession, ids: list[uuid.UUID], workspace: str) -> bool:
+    n = await session.scalar(
+        select(func.count()).where(Document.id.in_(ids), Document.workspace_id == workspace)
+    )
+    return n == len(ids)
+
+
 async def _attach_images(session: AsyncSession, passages: list[PassageOut]) -> None:
     """Fills `images` on figure passages: two queries for the whole result set, not per passage."""
     wanted = {c for p in passages if p.kind is ElementKind.figure for c in p.chunk_ids}
@@ -135,23 +145,35 @@ async def query(
     Events: one `passages` event, then `token` events, then `done` (or `error`)."""
     started = time.perf_counter()
 
+    # Answers about the sample library alone are cached once for every pass (the "shared" scope);
+    # everything else per workspace. A shared entry is only ever stored after the ids it names
+    # were checked to be samples, so a lookup in that scope can't leak anything else.
+    shared = bool(caller.pass_hash and settings.demo_workspace and body.document_ids)
+    scope = settings.demo_workspace if shared else workspace
+
     def key_for(version: str) -> str:
         return cache_key(
-            workspace, version, body.document_ids, body.question, body.style, answerer.settings
+            scope, version, body.document_ids, body.question, body.style, answerer.settings
         )
 
     # The cache comes before the database and before admission: a hit reads no database, and
     # neither a hit nor a coalesced answer takes one of the replica's model slots.
-    version = await cache.version(workspace)
+    version = await cache.version(scope)
     if version and (cached := await cache.get(key_for(version))) is not None:
         return _serve_cached(cached, body.stream, started)  # no database read at all
 
     document_ids = await _searchable(session, caller.readable(settings), body.document_ids)
     if not document_ids:
         raise HTTPException(404, "no ready documents to search in this workspace")
+    if shared and not await _all_in(session, document_ids, settings.demo_workspace):
+        shared, scope = False, workspace  # mixes own documents in: cache per workspace
+        version = await cache.version(scope)
+        if version and (cached := await cache.get(key_for(version))) is not None:
+            return _serve_cached(cached, body.stream, started)
     await end_read(session)  # waits and model calls below must not hold locks
-    version = version or await cache.mint_version(workspace)
+    version = version or await cache.mint_version(scope, pinned=shared)
     key = key_for(version)
+    keep_s = _SHARED_TTL_S if shared else None
 
     cached = None
     if (leader := await cache.follow(key)) is not None:
@@ -194,7 +216,7 @@ async def query(
                 tokens.append(token)
             timings.setdefault("first_token", time.perf_counter() - asked)
             payload["answer"] = _only_valid_citations("".join(tokens), passages)
-            await cache.put(key, payload)
+            await cache.put(key, payload, ttl_s=keep_s)
             timings["total"] = time.perf_counter() - started
             return QueryResponse(
                 **payload,
@@ -241,7 +263,7 @@ async def query(
                 return
             timings.setdefault("first_token", time.perf_counter() - asked)
             answer = _only_valid_citations("".join(tokens), passages)
-            await cache.put(key, payload | {"answer": answer})
+            await cache.put(key, payload | {"answer": answer}, ttl_s=keep_s)
             timings["total"] = time.perf_counter() - started
             done = {"queries": retrieval.queries, "candidates": retrieval.candidates}
             # Tokens are already on the wire, so a streamed answer cannot be rewritten; the final

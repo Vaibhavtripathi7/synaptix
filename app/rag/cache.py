@@ -7,7 +7,9 @@ random rather than a counter because this Redis evicts, and a counter that resta
 would collide with old keys.
 
 Redis errors count as misses. Versions expire after _VERSION_TTL_S, which bounds how long a
-failed invalidation can keep serving answers from before a change.
+failed invalidation can keep serving answers from before a change. The one exception is the
+sample library shared by invite links: its version is pinned (no expiry), because those
+documents change only when the operator re-ingests one, which invalidates it like any other.
 
 This must not be the job queue's Redis: it runs allkeys-lru and would evict queued jobs."""
 
@@ -61,31 +63,34 @@ class AnswerCache:
         self._redis, self._ttl = redis, ttl_s
         self._leaders: dict[str, asyncio.Future] = {}
 
-    async def version(self, workspace: str) -> str | None:
-        """The workspace's library version, or None if it was never minted, has expired, or was
-        invalidated."""
+    async def version(self, scope: str) -> str | None:
+        """The library version of `scope` (a workspace), or None if it was never minted, has
+        expired, or was invalidated."""
         if not self._ttl:
             return None
         try:
-            raw = await self._redis.get(f"lib:{workspace}")
+            raw = await self._redis.get(f"lib:{scope}")
         except (RedisError, OSError) as exc:
             log.warning("cache.unavailable", error=str(exc))
             return None
         return raw.decode() if raw else None
 
-    async def mint_version(self, workspace: str) -> str:
+    async def mint_version(self, scope: str, *, pinned: bool = False) -> str:
         """Sets a new version unless a concurrent request got there first, and returns whichever
-        version won. Counts a miss, since callers only get here when there was no version."""
+        version won. Counts a miss, since callers only get here when there was no version. A
+        pinned version never expires."""
         token = secrets.token_hex(8)
         if not self._ttl:
             return token
         ANSWER_CACHE.labels("miss").inc()
+        key = f"lib:{scope}"
         try:
             # NX with GET (Redis 7) sets and reads in one atomic step: the old value if another
             # request already set one, None if this token won.
-            current = await self._redis.set(
-                f"lib:{workspace}", token, nx=True, get=True, ex=_VERSION_TTL_S
-            )
+            ttl = None if pinned else _VERSION_TTL_S
+            current = await self._redis.set(key, token, nx=True, get=True, ex=ttl)
+            if pinned and current:
+                await self._redis.persist(key)  # one minted unpinned earlier now stays
         except (RedisError, OSError) as exc:
             log.warning("cache.unavailable", error=str(exc))
             return token
@@ -131,11 +136,11 @@ class AnswerCache:
         self._settle(key, json.loads(raw))
         return leader
 
-    async def put(self, key: str, value: dict) -> None:
+    async def put(self, key: str, value: dict, *, ttl_s: int | None = None) -> None:
         """Stores the leader's answer and hands it to everyone who waited on it."""
         if self._ttl:
             try:
-                await self._redis.set(key, json.dumps(value), ex=self._ttl)
+                await self._redis.set(key, json.dumps(value), ex=ttl_s or self._ttl)
             except (RedisError, OSError) as exc:
                 log.warning("cache.unavailable", error=str(exc))
         self._settle(key, value)

@@ -258,3 +258,93 @@ async def test_pass_status_reports_whats_left(demo):
     assert "expires_at" in status and "label" in status
     async with demo.client(**{"x-workspace": secrets.token_urlsafe(32)}) as c:
         assert (await c.get("/api/v1/pass")).status_code == 404
+
+
+@pytest.fixture
+async def shared_cache(demo, redis):
+    """The answer cache switched on (the shared fixture turns it off to exercise the model)."""
+    from app.rag.cache import AnswerCache
+
+    app.state.answer_cache = AnswerCache(redis, ttl_s=86_400)
+    await redis.delete(f"lib:{demo.settings.demo_workspace}")
+    yield app.state.answer_cache
+    await redis.delete(f"lib:{demo.settings.demo_workspace}")
+
+
+async def _second_pass() -> str:
+    async with SessionLocal() as s:
+        return await passes.create_pass(s, "test-demo-" + secrets.token_hex(3), questions=5)
+
+
+def _visitor(code: str) -> dict:
+    return {"x-workspace": secrets.token_urlsafe(32), "x-demo-pass": code}
+
+
+async def test_a_sample_answer_is_shared_between_passes(demo, shared_cache):
+    ask = QUESTION | {"document_ids": [demo.sample_id]}
+    async with demo.client(**demo.visitor) as a:
+        assert (await a.post("/api/v1/query", json=ask)).json()["cached"] is False
+    other = await _second_pass()
+    async with demo.client(**_visitor(other)) as b:
+        second = (await b.post("/api/v1/query", json=ask)).json()
+    assert second["cached"] is True
+    assert await _used(other) == (0, 0)
+
+
+async def test_a_sample_version_never_expires(demo, shared_cache, redis):
+    async with demo.client(**demo.visitor) as c:
+        await c.post("/api/v1/query", json=QUESTION | {"document_ids": [demo.sample_id]})
+    assert await redis.ttl(f"lib:{demo.settings.demo_workspace}") == -1
+
+
+async def test_a_question_mixing_own_and_sample_documents_is_not_shared(
+    demo, shared_cache, small_pdf
+):
+    async def ask_with_own_document(code: str) -> dict:
+        headers = _visitor(code) | {"x-gemini-key": KEY}
+        async with demo.client(**headers) as c:
+            r = await c.post(
+                "/api/v1/documents",
+                files={"file": ("own.pdf", small_pdf + b"%" + code.encode(), "application/pdf")},
+            )
+            await _run_queued(c)
+            ids = [demo.sample_id, r.json()["id"]]
+            return (await c.post("/api/v1/query", json=QUESTION | {"document_ids": ids})).json()
+
+    assert (await ask_with_own_document(demo.code))["cached"] is False
+    assert (await ask_with_own_document(await _second_pass()))["cached"] is False
+
+
+async def test_ingesting_a_sample_invalidates_shared_answers(demo, shared_cache, redis):
+    from app.rag.cache import invalidate_library
+
+    ask = QUESTION | {"document_ids": [demo.sample_id]}
+    async with demo.client(**demo.visitor) as c:
+        await c.post("/api/v1/query", json=ask)
+        await invalidate_library(redis, demo.settings.demo_workspace)  # what ingest does
+        assert (await c.post("/api/v1/query", json=ask)).json()["cached"] is False
+
+
+async def test_prewarm_asks_each_suggested_question_on_the_operators_key(
+    demo, shared_cache, fake_gemini, tmp_path
+):
+    from app import admin
+
+    async with SessionLocal() as s:
+        await s.execute(
+            text("update documents set meta = meta || :m where id = :i"),
+            {"m": '{"sample": {"questions": ["What drove revenue growth?"]}}', "i": demo.sample_id},
+        )
+        await s.commit()
+    key_file = tmp_path / "key"
+    key_file.write_text(KEY + "\n")
+    fake_gemini.calls.clear()
+    asked = await admin.prewarm(
+        "http://t", key_file, transport=demo.client()._transport, settings=demo.settings
+    )
+    assert asked == 1
+    assert _keys(fake_gemini) == {KEY}, "prewarm must not spend the demo key"
+    async with demo.client(**demo.visitor) as c:
+        r = await c.post("/api/v1/query", json=QUESTION | {"document_ids": [demo.sample_id]})
+    assert r.json()["cached"] is True
+    assert await _used(demo.code) == (0, 0)
