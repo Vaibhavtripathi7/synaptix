@@ -109,3 +109,52 @@ async def test_the_cli_prints_a_link_and_never_the_code_again(label, capsys, mon
     listing = capsys.readouterr().out
     assert label in listing and "0/3" in listing
     assert code not in listing
+
+
+async def test_sample_marks_a_document_and_can_fix_its_title(db, capsys):
+    import uuid
+
+    from app.db.models import Document
+
+    doc_id = uuid.uuid4()
+    async with SessionLocal() as s:
+        s.add(
+            Document(
+                id=doc_id,
+                workspace_id="b" * 64,
+                filename="notes.pdf",
+                content_hash=secrets.token_hex(32),
+                storage_key=f"{doc_id}/source.pdf",
+                title="Unit 2: Single",
+            )
+        )
+        await s.commit()
+    try:
+        await admin.run(
+            [
+                "sample",
+                str(doc_id),
+                "--source",
+                "notes",
+                "--licence",
+                "CC BY 4.0",
+                "--question",
+                "What is Q?",
+                "--question",
+                "Why?",
+                "--title",
+                "Unit 2: AC circuits",
+            ]
+        )
+        async with SessionLocal() as s:
+            doc = await s.get(Document, doc_id)
+        assert doc.title == "Unit 2: AC circuits"
+        assert doc.meta["sample"] == {
+            "source": "notes",
+            "licence": "CC BY 4.0",
+            "questions": ["What is Q?", "Why?"],
+        }
+    finally:
+        async with SessionLocal() as s:
+            await s.execute(delete(Document).where(Document.id == doc_id))
+            await s.commit()

@@ -4,6 +4,7 @@
     uv run python -m app.admin list
     uv run python -m app.admin revoke alex
     uv run python -m app.admin sample <document id> --source TEXT --licence TEXT --question TEXT...
+        [--title TEXT]
     uv run python -m app.admin prewarm --base-url https://<host> --key-file <path to a Gemini key>
 
 `create` prints the invite link once; the code is not stored and can't be shown again."""
@@ -41,6 +42,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--source", required=True)
     s.add_argument("--licence", required=True)
     s.add_argument("--question", action="append", required=True, dest="questions")
+    s.add_argument("--title", help="replace the title the parser extracted")
     w = sub.add_parser("prewarm", help="ask every suggested sample question once")
     w.add_argument("--base-url", required=True)
     w.add_argument("--key-file", type=Path, required=True, help="a Gemini key that pays for it")
@@ -119,6 +121,7 @@ async def run(argv: list[str]) -> None:
                     sys.exit(f"no document {args.document_id}")
                 sample = {"source": args.source, "licence": args.licence}
                 doc.meta = {**doc.meta, "sample": sample | {"questions": args.questions}}
+                doc.title = args.title or doc.title
                 await session.commit()
                 print(f"{doc.filename}: sample with {len(args.questions)} suggested questions")
             case "prewarm":
