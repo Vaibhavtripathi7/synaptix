@@ -139,3 +139,16 @@ select { font: inherit; padding: 4px 6px; border: 1px solid var(--rule); border-
   .library { border-right: 0; border-bottom: 1px solid var(--rule); }
   .page-pane { max-height: 70vh; }
 }
+
+/* invite link, samples, suggested questions, pipeline line */
+.home { color: inherit; text-decoration: none; }
+.pass { margin: -8px 0 0; font-size: 12px; color: var(--pen); background: var(--pen-soft); border-radius: 3px; padding: 6px 8px; }
+.banner { margin: 0; padding: 10px 24px; font-size: 13px; background: #fff4c2; border-bottom: 1px solid #ecd77a; }
+.source { margin: 4px 0 0; font-size: 12px; color: var(--ink-2); }
+.documents .badge { display: inline-block; margin-top: 3px; font-size: 11px; color: var(--pen); border: 1px solid var(--pen); border-radius: 3px; padding: 0 5px; }
+.suggest-head { margin-top: 18px; font-size: 13px; }
+.suggests { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.suggest { text-align: left; font-family: var(--serif); font-size: 14px; color: var(--ink); border-color: var(--rule); background: var(--page); }
+.suggest:hover { border-color: var(--pen); background: var(--page); }
+.working::after { content: attr(data-elapsed); margin-left: 8px; font-variant-numeric: tabular-nums; color: var(--pen); }
+.turn.a .failed { color: var(--bad); font-family: var(--sans); font-size: 14px; }

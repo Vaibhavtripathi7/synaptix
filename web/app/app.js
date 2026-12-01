@@ -27,15 +27,39 @@ function workspaceToken() {
   return t;
 }
 
+// A invite link arrives once in the link (?pass=...). It moves into this browser's storage and
+// out of the address bar at once, so it doesn't end up in screenshots, history or a shared URL.
+{
+  const url = new URL(location.href);
+  const code = url.searchParams.get("pass");
+  if (code) {
+    store.set("pass", code);
+    url.searchParams.delete("pass");
+    history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+}
+
 function headers(extra = {}) {
   const h = { ...extra, "x-workspace": workspaceToken() };
   if (store.get("gemini")) h["x-gemini-key"] = store.get("gemini");
+  if (store.get("pass")) h["x-demo-pass"] = store.get("pass");
   if (store.get("key")) h.authorization = `Bearer ${store.get("key")}`;
   return h;
 }
 // Every API call goes through here, so the identity headers are added in one place.
 async function call(path, opts = {}) {
   const r = await fetch(API + path, { ...opts, headers: headers(opts.headers) });
+  if (r.status === 403 || r.status === 429) {
+    const detail = await r.clone().json().then((d) => String(d.detail || "")).catch(() => "");
+    if (/expired or was revoked/.test(detail)) {
+      store.set("pass", "");  // a dead pass would refuse every later request too
+      showPass(null);
+      banner(detail);
+      openSettings("Paste your own Gemini key to keep using Synaptix.");
+      return call(path, opts);
+    }
+    if (/demo pass|demo budget/.test(detail)) { banner(detail); openSettings(""); }
+  }
   if (r.status === 401 || r.status === 400) {
     const detail = await r.clone().json().then((d) => String(d.detail || "")).catch(() => "");
     if (/Gemini API key/.test(detail)) openSettings("Add your Gemini API key to read and ask documents.");
@@ -93,11 +117,16 @@ async function loadDocs() {
     li.className = d.id === state.doc?.id ? "selected" : "";
     const cls = d.status === "ready" ? "ready" : d.status === "failed" ? "failed" : "working";
     li.innerHTML = `<span class="name" title="${esc(d.filename)}">${esc(d.title || d.filename)}</span>
-      <span class="state ${cls}">${STATE_WORDS[d.status]}${d.page_count ? ` · ${d.page_count} pages` : ""}</span>`;
+      <span class="state ${cls}">${STATE_WORDS[d.status]}${d.page_count ? `, ${d.page_count} pages` : ""}</span>
+      ${d.shared ? `<span class="badge">Sample</span>` : ""}`;
     li.onclick = () => select(d);
     return li;
   }));
   fillCompare();
+  if (!state.doc) {  // an invited visitor lands straight in the first sample, not on an empty screen
+    const first = state.docs.find((d) => d.shared && d.status === "ready");
+    if (first) select(first);
+  }
   if (state.doc) {
     const fresh = state.docs.find((d) => d.id === state.doc.id);
     if (fresh && fresh.status !== state.doc.status) select(fresh);
@@ -131,9 +160,15 @@ async function select(doc) {
   fillCompare();
   $("doc-title").textContent = doc.title || doc.filename;
   document.querySelectorAll(".documents li").forEach((li, i) => li.classList.toggle("selected", state.docs[i].id === doc.id));
+  const sample = doc.sample;
+  $("doc-source").hidden = !sample;
+  $("doc-source").textContent = sample ? [sample.source, sample.licence].filter(Boolean).join(". ") : "";
+  const asks = (sample?.questions || [])
+    .map((q) => `<button class="suggest" type="button">${esc(q)}</button>`).join("");
   $("thread").innerHTML = doc.status === "ready"
-    ? `<p class="empty">Ask anything about this document.</p>`
+    ? `<div class="empty"><p>Ask anything about this document.</p>${asks ? `<p class="suggest-head">Or try one of these:</p><div class="suggests">${asks}</div>` : ""}</div>`
     : `<p class="empty">${STATE_WORDS[doc.status]}${doc.error ? `: ${esc(doc.error)}` : ""}</p>`;
+  $("thread").querySelectorAll(".suggest").forEach((b) => (b.onclick = () => ask(b.textContent, "standard")));
   $("summary").innerHTML = doc.summary ? renderMarkdown(doc.summary)
     : `<p class="empty">${doc.status === "ready" ? `<button id="summarise">Summarise this document</button>` : "Not ready yet."}</p>`;
   $("summarise")?.addEventListener("click", summarise);
@@ -148,36 +183,68 @@ async function select(doc) {
 }
 
 // ---------- ask (streamed, cited) ----------
-$("ask-form").onsubmit = async (e) => {
+$("ask-form").onsubmit = (e) => {
   e.preventDefault();
-  if (!state.doc || state.doc.status !== "ready") return;
   const question = $("question").value.trim();
   if (!question) return;
   $("question").value = "";
+  ask(question, $("style").value);
+};
+
+async function ask(question, style) {
+  if (!state.doc || state.doc.status !== "ready") return;
   $("ask-btn").disabled = true;
   const thread = $("thread");
   thread.querySelector(".empty")?.remove();
-  thread.insertAdjacentHTML("beforeend", `<div class="turn q">${esc(question)}</div><div class="turn a"><p class="empty">Searching…</p></div>`);
+  thread.insertAdjacentHTML("beforeend", `<div class="turn q">${esc(question)}</div><div class="turn a"><p class="empty working">Searching and ranking passages</p></div>`);
   const answerEl = thread.lastElementChild;
   thread.scrollTop = thread.scrollHeight;
+  // Retrieval happens before the first byte, so a running clock is what shows it is alive.
+  const started = performance.now();
+  const clock = setInterval(() => {
+    const w = answerEl.querySelector(".working");
+    if (w) w.dataset.elapsed = `${((performance.now() - started) / 1000).toFixed(1)} s`;
+  }, 100);
 
   let text = "";
   let passages = [];
   try {
     const r = await call("/query", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ question, document_ids: [state.doc.id], style: $("style").value, stream: true }),
+      body: JSON.stringify({ question, document_ids: [state.doc.id], style, stream: true }),
     });
     if (!r.ok) throw new Error(await r.json().then((d) => d.detail).catch(() => r.statusText));
     for await (const ev of sse(r)) {
-      if (ev.event === "passages") { passages = ev.data; passages.forEach((p) => (state.passages[p.n] = p)); }
-      else if (ev.event === "token") { text += ev.data; renderAnswer(answerEl, text, passages); }
-      else if (ev.event === "done") renderAnswer(answerEl, text, passages, `${ev.data.candidates} candidates, ${ev.data.queries.length} query variants`);
+      if (ev.event === "passages") {
+        passages = ev.data;
+        passages.forEach((p) => (state.passages[p.n] = p));
+        answerEl.innerHTML = `<p class="empty working">Writing the answer from ${passages.length} passages</p>`;
+      } else if (ev.event === "token") { text += ev.data; renderAnswer(answerEl, text, passages); }
+      else if (ev.event === "done") renderAnswer(answerEl, text, passages, pipeline(ev.data));
+      else if (ev.event === "error") throw new Error(ev.data.detail);
       thread.scrollTop = thread.scrollHeight;
     }
-  } catch (err) { answerEl.innerHTML = `<p>Could not answer: ${esc(err.message)}</p>`; }
+  } catch (err) { answerEl.innerHTML = `<p class="failed">Could not answer: ${esc(err.message)}</p>`; }
+  clearInterval(clock);
   $("ask-btn").disabled = false;
-};
+  refreshPass();
+}
+
+// What the backend did for this answer, in the order it did it.
+const SKIPPED = { expand: "Query rewriting", rerank: "Reranking" };
+function pipeline(done) {
+  const t = done.timings || {};
+  const s = (x) => `${x < 10 ? x.toFixed(1) : Math.round(x)} s`;
+  if (done.cached) return `Answered from the cache in ${s(t.total ?? 0)}. No model was called.`;
+  const steps = [
+    t.expand != null && `rewrote the question ${s(t.expand)}`,
+    t.search != null && `searched ${done.candidates} passages ${s(t.search)}`,
+    t.rerank != null && `reranked ${s(t.rerank)}`,
+    t.first_token != null && `first word ${s(t.first_token)}`,
+  ].filter(Boolean);
+  const skipped = (done.degraded || []).map((d) => `${SKIPPED[d] || d} was skipped: the model was slow.`);
+  return [`Total ${s(t.total ?? 0)}: ${steps.join(", ")}.`, ...skipped].join(" ");
+}
 
 async function* sse(response) {
   const reader = response.body.getReader();
@@ -434,5 +501,24 @@ function renderMarkdown(md) {
 
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
-if (!store.get("gemini")) openSettings("This app runs on your own free Gemini API key. Add it to start.");
+// ---------- invite link: what is left on it ----------
+function showPass(p) {
+  const chip = $("pass-chip");
+  chip.hidden = !p;
+  if (!p) return;
+  const days = Math.max(0, Math.ceil((new Date(p.expires_at) - Date.now()) / 86400000));
+  chip.textContent = `Invite link: ${p.questions_left} questions left, valid ${days} more day${days === 1 ? "" : "s"}`;
+}
+async function refreshPass() {
+  if (!store.get("pass")) return showPass(null);
+  const r = await call("/pass");
+  showPass(r.ok ? await r.json() : null);
+}
+function banner(text) {
+  $("banner").hidden = !text;
+  $("banner").textContent = text ? text[0].toUpperCase() + text.slice(1) + "." : "";
+}
+
+if (!store.get("gemini") && !store.get("pass")) openSettings("This app runs on your own free Gemini API key. Add it to start.");
+refreshPass();
 loadDocs();
