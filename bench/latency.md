@@ -67,3 +67,25 @@ through the model, roughly a TFLOP, which two cores can't do quickly; the LLM re
 3 s. Its agreement with the LLM (4.3/8 on average) is close to the LLM's agreement with itself
 (4.7/8), which says the listwise LLM rerank is itself noisy at the boundary of the top 8. That is
 for the eval re-run to quantify. `tokenizers` was removed again.
+
+### On the deployed VM (2026-12-02, 00:15-00:30 IST)
+
+Azure Standard_B2als_v2 (2 vCPU, 4 GiB), India South Central. Ingestion stage times from the
+worker's `ingest.stage` log lines; one document at a time.
+
+| document | pages | parse (s) | enrich (s) | embed (s) | total (s) | notes |
+|---|---|---|---|---|---|---|
+| Unit 2 AC circuits, handwritten | 33 | 45 | 15 | 4 | 64 | 6 OCR batches, 71 chunks, 0 degraded |
+| Ship weather routing paper | 15 | 12 | 5 | 2 | 20 | 7 figures, 50 chunks |
+| CSWin UAV paper | 21 | 14 | 71 | 61 | 146 | 30 figures; embed waited out the free tier's 100 texts/min (129 chunks) |
+
+The handwritten deck took 483 s on 2026-11-28 (laptop, before the deadlines and the lite-first
+chain). Figure descriptions are half the CSWin paper's time; batching figures several to a
+request (as scans already are) is the next lever if uploads with many figures matter.
+
+Questions over HTTPS from a laptop in Delhi to the VM, through Caddy:
+
+| question | server total (s) | wall (s) | path |
+|---|---|---|---|
+| a suggested question (prewarmed) | 0.001 | 0.21 | shared cache, no model call, nothing charged to the link |
+| a new question on the handwritten deck | 5.5 | 5.9 | expand 1.1, search 0.5, rerank 2.5, first word 0.9; 3 calls, all lite |
