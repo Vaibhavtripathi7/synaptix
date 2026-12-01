@@ -84,3 +84,22 @@ async def test_a_hung_stream_fails_over_before_the_first_token(fake_gemini):
     tokens = [t async for t in _llm().stream("hello", timeout_s=0.2)]
     assert "".join(tokens) == ANSWER
     assert _models(fake_gemini) == ["model-a", "model-b"]
+
+
+async def test_a_worker_waits_out_a_per_minute_limit_more_than_once(fake_gemini, monkeypatch):
+    """Two documents embedding at once can hit the free tier's 100 texts a minute twice in a
+    row; failing the document after its OCR succeeded throws that work away (2026-12-01)."""
+    from tests.fake_gemini import quota_error
+
+    slept: list[float] = []
+
+    async def fake_sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr(client_module.asyncio, "sleep", fake_sleep)
+    llm = _llm(llm_wait_on_rate_limit=True)
+    model = get_settings().embedding_model
+    fake_gemini.script[model] = [quota_error("Minute", retry_s=5), quota_error("Minute", retry_s=5)]
+    vectors = await llm.embed(["a chunk of text"])
+    assert len(vectors) == 1
+    assert slept == [6.0, 6.0]

@@ -22,6 +22,10 @@ Content = str | list[str | types.Part]
 log = structlog.get_logger()
 
 _FAILOVER_CODES = {429, 503}  # quota exhausted / model overloaded: try the next model
+# How many per-minute limits in a row a worker waits out on one model before giving up on it.
+# Two documents embedding at once hit the free tier's 100 texts a minute twice running
+# (2026-12-01); failing then threw away an ingest whose OCR had already succeeded.
+_RATE_LIMIT_WAITS = 3
 
 # The cold-model breaker. A model that just hung or returned 503 is tried last until the time
 # stored here, so the next call (often the next stage of the same question) doesn't pay for it
@@ -124,13 +128,14 @@ class Gemini:
 
         Each attempt gets `timeout_s` (default `llm_attempt_timeout_s`); a model that misses it,
         or is overloaded, fails over and goes cold. A per-minute rate limit is waited out once on
-        the same model (backpressure: the caller holds the concurrency slot while it waits),
-        outside the deadline; a daily quota fails over. Every attempt is timed and counted."""
+        the same model up to _RATE_LIMIT_WAITS times (backpressure: the caller holds the
+        concurrency slot while it waits), outside the deadline; a daily quota fails over. Every
+        attempt is timed and counted."""
         timeout_s = self._attempt_timeout if timeout_s is None else timeout_s
         chain = _warm_first(chain)
         for i, model in enumerate(chain):
             last = i == len(chain) - 1
-            waited = False
+            waits = 0
             while True:
                 started = time.perf_counter()
                 deadline = asyncio.timeout(timeout_s)
@@ -154,11 +159,11 @@ class Gemini:
                         if exc.code == 429 and self._wait_on_rate_limit
                         else None
                     )
-                    if wait and not waited:
+                    if wait and waits < _RATE_LIMIT_WAITS:
                         LLM_CALLS.labels(model, op, "rate_limited").inc()
                         log.info("llm.rate_limited", model=model, wait_s=wait)
                         await asyncio.sleep(wait)
-                        waited = True
+                        waits += 1
                         continue
                     if exc.code == 503:
                         self._chill(model)
