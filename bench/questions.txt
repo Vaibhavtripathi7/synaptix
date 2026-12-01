@@ -1,0 +1,3 @@
+What is the power factor of an RL circuit and how is it calculated?
+What happens at resonance in a series RLC circuit?
+How is the phasor diagram of a series RC circuit drawn?
