@@ -15,7 +15,9 @@ their own free Gemini key. Users' keys pay for their own model calls; the VM is 
 2. Student subscriptions may deploy only to a few regions, and the list differs per account.
    Find yours before creating anything: search **Policy** -> **Assignments** -> *Allowed resource
    deployment regions* -> the allowed locations. A VM in any other region fails with
-   `RequestDisallowedByAzure`.
+   `RequestDisallowedByAzure`. (One account's list, for example, was Korea Central, Malaysia
+   West, Indonesia Central, East Asia and India South Central, without Central India; the VM
+   went to India South Central, Hyderabad.)
 3. **Cost Management -> Budgets**: set the budget to the credit, with alerts at 50% and 80%. The
    credit cannot be overspent, but the alert is what warns you before the site goes dark.
 
@@ -80,9 +82,14 @@ ssh azureuser@<hostname>
 cd synaptix
 cp deploy/env.production.example .env
 nano .env                       # DOMAIN=<hostname>
-                                # POSTGRES_PASSWORD=<output of: openssl rand -base64 32>
+                                # POSTGRES_PASSWORD=<output of: openssl rand -hex 32>
+                                # GRAFANA_ADMIN_PASSWORD=<output of: openssl rand -hex 16>
 docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app up -d --build
 ```
+
+Use hex for the Postgres password: it goes into a `postgresql://user:password@db` URL, where
+a `/` from base64 would break it. Compose reads `GRAFANA_ADMIN_PASSWORD` even when Grafana isn't
+started, so set it from the beginning.
 
 The first build compiles nothing (every dependency ships prebuilt wheels) but downloads them;
 allow a few minutes. Startup order is enforced: the databases become healthy, migrations run
@@ -99,6 +106,37 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
 
 Open the site, paste a Gemini key under *Keys* (from
 [aistudio.google.com/apikey](https://aistudio.google.com/apikey)), upload a PDF.
+
+## 7. Invite links and the sample library (optional)
+
+A pass is a link that lets one person use the demo without a Gemini key of their own: their
+questions run on a key you provide, up to an allowance (15 questions and one upload of up to
+20 pages, for 7 days, by default). Without a pass, nobody can spend that key.
+
+1. **A demo key.** Create a Gemini key in a Google Cloud project used for nothing else, so its
+   free-tier quota is the demo's alone. Keep it in a file on your machine (mode 600) and append
+   it to the server's `.env` without it ever reaching your terminal:
+   ```sh
+   ssh azureuser@<hostname> 'cat >> synaptix/.env' \
+     < <(printf 'SYNAPTIX_DEMO_GEMINI_KEY=%s\n' "$(cat ~/.config/synaptix/demo-key)")
+   ```
+2. **A sample library.** Generate a workspace token for it, keep it on your machine, and put its
+   SHA-256 in the server's `.env` as `SYNAPTIX_DEMO_WORKSPACE`. Upload the sample PDFs with that
+   token as `x-workspace` (and your own key as `x-gemini-key`), then mark each one, with up to
+   three suggested questions:
+   ```sh
+   docker compose -f docker-compose.yml -f docker-compose.prod.yml exec api \
+     python -m app.admin sample <document id> --source "..." --licence "..." \
+       --question "..." --question "..."
+   ```
+3. **Prewarm** the suggested questions, so a visitor's first click is answered from the cache.
+   Your own key pays for this, through a temporary pass that is revoked afterwards:
+   `python -m app.admin prewarm --base-url http://localhost:8000 --key-file <file>`.
+4. **A link per person:** `python -m app.admin create <label>` prints their link;
+   `list` shows what each has used; `revoke <label>` stops one. `SYNAPTIX_DEMO_DAILY_UNITS`
+   (default 18; a question is 1, an upload 3) caps demo spending across all passes per day.
+
+Restart the API and worker after changing `.env`: `... up -d api worker`.
 
 ## Day two
 
