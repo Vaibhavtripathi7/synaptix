@@ -1,4 +1,4 @@
-.PHONY: infra infra-down stack migrate api worker worker-dev test alerts-test lint fmt
+.PHONY: infra infra-down stack migrate api worker worker-dev test test-web alerts-test lint fmt
 UV := uv run
 PROMTOOL := docker run --rm -v "$(CURDIR)/deploy/observability:/cfg:ro" --entrypoint promtool prom/prometheus:v3.15.0
 
@@ -24,3 +24,5 @@ lint:
 	$(UV) ruff check . && $(UV) ruff format --check .
 fmt:
 	$(UV) ruff format . && $(UV) ruff check --fix .
+test-web:   ## the UI's text helpers, with Node's built-in runner
+	node --no-warnings --test tests/web/*.test.mjs

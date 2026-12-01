@@ -37,6 +37,7 @@ jobs:
       - run: |
           uv run pytest -q -rs | tee pytest.log
           ! grep -q SKIPPED pytest.log
+      - run: make test-web
 
   image:
     runs-on: ubuntu-latest

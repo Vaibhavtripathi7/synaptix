@@ -7,23 +7,23 @@ import httpx
 from app import main
 
 
-async def test_webp_images_are_served_as_images(monkeypatch):
-    """The slim Python image has no /etc/mime.types and Python 3.12 doesn't know .webp, so the
-    landing page's page images went out as application/octet-stream (2026-12-02)."""
-    monkeypatch.setattr(mimetypes, "inited", False)
-    mimetypes.init(files=[])  # only Python's built-in table, as in the container
-    main.register_web_types()
+async def _get(path: str) -> httpx.Response:
     transport = httpx.ASGITransport(app=main.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
-        r = await client.get("/media/recorded/d96012c0-p5-1.webp")
-    mimetypes.init()  # put the full table back for other tests
+        return await client.get(path)
+
+
+async def test_webp_images_are_served_as_images(monkeypatch):
+    """The server's Python (3.12.16, slim image) has no .webp in its type table."""
+    mimetypes.init()
+    monkeypatch.delitem(mimetypes._db.types_map[True], ".webp", raising=False)
+    main.register_web_types()
+    r = await _get("/media/recorded/d96012c0-p5-1.webp")
     assert r.status_code == 200
     assert r.headers["content-type"] == "image/webp"
 
 
 async def test_the_landing_page_and_the_app_are_both_served():
-    transport = httpx.ASGITransport(app=main.app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
-        landing, app_page = await client.get("/"), await client.get("/app/")
+    landing, app_page = await _get("/"), await _get("/app/")
     assert "See the page the answer came from" in landing.text
     assert 'id="ask-form"' in app_page.text
