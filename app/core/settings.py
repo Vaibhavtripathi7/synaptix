@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     # Workers wait out a per-minute rate limit; API processes should not sleep ~30s inside a
     # request, so they set this false and fail over at once.
     llm_wait_on_rate_limit: bool = True
+    # Each model attempt's deadline, unless the caller sets a tighter one. A provider can accept a
+    # request and never answer; without a bound one call held a question for 344.7 s
+    # (2026-12-01). A model that misses it, or returns 503, is tried last for `llm_cold_s`.
+    llm_attempt_timeout_s: float = 60.0
+    llm_cold_s: float = 30.0
     max_inflight_model_requests: int = 64  # per replica; above it, 503 + Retry-After
     # Per-workspace token buckets: (sustained per second, burst). Model-backed work is scarce,
     # ingestion is the most expensive thing a caller can trigger, reads are cheap.

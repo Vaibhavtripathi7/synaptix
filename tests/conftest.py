@@ -25,6 +25,16 @@ def _generous_ip_limits(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_breaker():
+    """A model marked cold by one test must not reorder the next test's chain."""
+    from app.llm import client
+
+    client.reset_breaker()
+    yield
+    client.reset_breaker()
+
+
+@pytest.fixture(autouse=True)
 def _no_model_network(monkeypatch):
     """Tests must never reach a paid model API: a stray call spends someone's real quota.
 

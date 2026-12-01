@@ -9,6 +9,7 @@ Structured responses are generated from the `responseSchema` in each request, so
 schema is answered without per-schema code; three shapes get realistic content because tests
 assert on it: OCR batches, reranking scores, and query expansion."""
 
+import asyncio
 import hashlib
 import json
 import random
@@ -71,6 +72,7 @@ class Call:
     model: str
     method: str
     body: dict
+    key: str = ""  # the API key the request carried
 
     @property
     def text(self) -> str:
@@ -96,13 +98,18 @@ class FakeGemini:
     calls: list[Call] = field(default_factory=list)
     # model -> responses to serve before behaving normally (errors, for failover tests)
     script: dict[str, list[httpx.Response]] = field(default_factory=dict)
+    # models whose calls are accepted and never answered, like a provider that hangs
+    hang: set[str] = field(default_factory=set)
 
-    def handle(self, request: httpx.Request) -> httpx.Response:
+    def handle(self, request: httpx.Request):
         m = re.search(r"/models/([^:/]+):(\w+)", request.url.path)
         assert m, f"unexpected request {request.url}"
         model, method = m.groups()
-        call = Call(model, method, json.loads(request.content or b"{}"))
+        key = request.headers.get("x-goog-api-key", "")
+        call = Call(model, method, json.loads(request.content or b"{}"), key)
         self.calls.append(call)
+        if model in self.hang:
+            return _never()  # MockTransport awaits a coroutine from an async client
         if self.script.get(model):
             return self.script[model].pop(0)
         if method == "batchEmbedContents":
@@ -131,6 +138,11 @@ class FakeGemini:
 
     def methods(self) -> list[str]:
         return [c.method for c in self.calls]
+
+
+async def _never() -> httpx.Response:
+    await asyncio.sleep(3600)
+    raise AssertionError("a hung call outlived the test")
 
 
 def _response(text: str, model: str, *, final: bool) -> dict:

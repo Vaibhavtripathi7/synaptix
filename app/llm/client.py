@@ -23,6 +23,28 @@ log = structlog.get_logger()
 
 _FAILOVER_CODES = {429, 503}  # quota exhausted / model overloaded: try the next model
 
+# The cold-model breaker. A model that just hung or returned 503 is tried last until the time
+# stored here, so the next call (often the next stage of the same question) doesn't pay for it
+# again. Per process and shared by every key's client: overload is the provider's, not a key's.
+_cold: dict[str, float] = {}
+
+
+class ModelTimeout(TimeoutError):
+    """Every model in the chain missed its deadline."""
+
+    def __init__(self, op: str) -> None:
+        super().__init__(f"no model answered {op} in time")
+        self.op = op
+
+
+def reset_breaker() -> None:
+    _cold.clear()
+
+
+def _warm_first(chain: list[str]) -> list[str]:
+    now = time.monotonic()
+    return sorted(chain, key=lambda m: _cold.get(m, 0.0) > now)  # stable: keeps chain order
+
 
 def _rate_limit_wait(exc: errors.APIError) -> float | None:
     """Seconds to wait when a 429 is a per-minute limit (transient, worth waiting out).
@@ -65,6 +87,8 @@ class Gemini:
         self._sem = asyncio.Semaphore(settings.llm_concurrency)
         self._max_output = settings.llm_max_output_tokens
         self._wait_on_rate_limit = settings.llm_wait_on_rate_limit
+        self._attempt_timeout = settings.llm_attempt_timeout_s
+        self._cold_s = settings.llm_cold_s
 
     @staticmethod
     def image(png: bytes) -> types.Part:
@@ -89,18 +113,39 @@ class Gemini:
         )
 
     async def _call(
-        self, chain: list[str], call: Callable[[str], Awaitable[T]], op: str
+        self,
+        chain: list[str],
+        call: Callable[[str], Awaitable[T]],
+        op: str,
+        timeout_s: float | None = None,
     ) -> tuple[str, T]:
         """Runs `call(model)` down the chain and returns (the model that answered, its result).
-        A per-minute rate limit is waited out once on the same model (backpressure: the caller
-        holds the concurrency slot while it waits); a daily quota or an overloaded model fails
-        over to the next entry. Every attempt is timed and counted by outcome."""
+
+        Each attempt gets `timeout_s` (default `llm_attempt_timeout_s`); a model that misses it,
+        or is overloaded, fails over and goes cold. A per-minute rate limit is waited out once on
+        the same model (backpressure: the caller holds the concurrency slot while it waits),
+        outside the deadline; a daily quota fails over. Every attempt is timed and counted."""
+        timeout_s = self._attempt_timeout if timeout_s is None else timeout_s
+        chain = _warm_first(chain)
         for i, model in enumerate(chain):
+            last = i == len(chain) - 1
             waited = False
             while True:
                 started = time.perf_counter()
+                deadline = asyncio.timeout(timeout_s)
                 try:
-                    result = await call(model)
+                    async with deadline:
+                        result = await call(model)
+                except TimeoutError:
+                    if not deadline.expired():
+                        raise  # not ours: something inside the call timed out on its own
+                    LLM_LATENCY.labels(model, op).observe(time.perf_counter() - started)
+                    LLM_CALLS.labels(model, op, "timeout").inc()
+                    self._chill(model)
+                    log.warning("llm.timeout", model=model, op=op, after_s=timeout_s)
+                    if last:
+                        raise ModelTimeout(op) from None
+                    break
                 except errors.APIError as exc:
                     LLM_LATENCY.labels(model, op).observe(time.perf_counter() - started)
                     wait = (
@@ -114,7 +159,9 @@ class Gemini:
                         await asyncio.sleep(wait)
                         waited = True
                         continue
-                    if exc.code not in _FAILOVER_CODES or i == len(chain) - 1:
+                    if exc.code == 503:
+                        self._chill(model)
+                    if exc.code not in _FAILOVER_CODES or last:
                         LLM_CALLS.labels(model, op, "error").inc()
                         raise
                     LLM_CALLS.labels(model, op, "failover").inc()
@@ -124,6 +171,9 @@ class Gemini:
                 LLM_CALLS.labels(model, op, "ok").inc()
                 return model, result
         raise AssertionError("unreachable")
+
+    def _chill(self, model: str) -> None:
+        _cold[model] = time.monotonic() + self._cold_s
 
     @staticmethod
     def _record(model: str, meta: types.GenerateContentResponseUsageMetadata | None) -> None:
@@ -142,7 +192,9 @@ class Gemini:
         if ledger := usage.current():
             ledger.add(model, **counts)
 
-    async def _generate(self, content: Content, config, strong: bool, op: str):
+    async def _generate(
+        self, content: Content, config, strong: bool, op: str, timeout_s: float | None
+    ):
         async with self._sem:
             model, resp = await self._call(
                 self._chains[strong],
@@ -150,6 +202,7 @@ class Gemini:
                     model=m, contents=content, config=config
                 ),
                 op,
+                timeout_s,
             )
         self._record(model, resp.usage_metadata)
         return resp
@@ -163,9 +216,10 @@ class Gemini:
         temperature: float = 0.2,
         max_tokens: int | None = None,
         think: bool = False,
+        timeout_s: float | None = None,
     ) -> str:
         config = self._config(system, temperature, max_tokens, None, think)
-        resp = await self._generate(content, config, strong, "generate")
+        resp = await self._generate(content, config, strong, "generate", timeout_s)
         return resp.text or ""
 
     async def generate_structured(
@@ -177,9 +231,10 @@ class Gemini:
         strong: bool = False,
         temperature: float = 0.1,
         think: bool = False,
+        timeout_s: float | None = None,
     ) -> T:
         config = self._config(system, temperature, None, schema, think)
-        resp = await self._generate(content, config, strong, "structured")
+        resp = await self._generate(content, config, strong, "structured", timeout_s)
         parsed = resp.parsed
         if isinstance(parsed, schema):
             return parsed
@@ -193,7 +248,9 @@ class Gemini:
         strong: bool = False,
         temperature: float = 0.2,
         think: bool = True,
+        timeout_s: float | None = None,
     ) -> AsyncIterator[str]:
+        """Streams the answer. `timeout_s` bounds each attempt up to its first chunk."""
         config = self._config(system, temperature, None, None, think)
 
         async def open_stream(model: str):
@@ -204,7 +261,9 @@ class Gemini:
             return it, await anext(it, None)
 
         async with self._sem:
-            model, (it, first) = await self._call(self._chains[strong], open_stream, "stream")
+            model, (it, first) = await self._call(
+                self._chains[strong], open_stream, "stream", timeout_s
+            )
             meta = None  # the latest counts seen; the final chunk carries the stream's totals
             chunk = first
             try:
