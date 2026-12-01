@@ -9,10 +9,12 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.demo import give_back, spend
 from app.api.deps import (
     AnswerCacheDep,
     AnswererDep,
-    GeminiKeyDep,
+    Caller,
+    CallerDep,
     QueueDep,
     ReadLimit,
     SessionDep,
@@ -43,6 +45,27 @@ async def owned_document(session: AsyncSession, workspace: str, document_id: uui
     return doc
 
 
+async def readable_document(
+    session: AsyncSession, caller: Caller, settings: Settings, document_id: uuid.UUID
+) -> Document:
+    """The check for every route that only reads a document: the caller's own, or, with a valid
+    pass, one in the sample library. Changing a document still needs `owned_document`."""
+    doc = await session.scalar(
+        select(Document).where(
+            Document.id == document_id, Document.workspace_id.in_(caller.readable(settings))
+        )
+    )
+    if doc is None:
+        raise HTTPException(404, "document not found")
+    return doc
+
+
+def _out(doc: Document, caller: Caller) -> DocumentOut:
+    return DocumentOut.model_validate(doc).model_copy(
+        update={"shared": doc.workspace_id != caller.workspace, "sample": doc.meta.get("sample")}
+    )
+
+
 async def _enforce_quotas(
     session: AsyncSession, workspace: str, incoming: int, settings: Settings
 ) -> None:
@@ -70,8 +93,9 @@ async def _enforce_quotas(
 )
 async def upload(
     file: UploadFile,
+    request: Request,
     workspace: WorkspaceDep,
-    key: GeminiKeyDep,
+    caller: CallerDep,
     _: AnswererDep,  # fails fast with 400 if no Gemini key is available for the ingest
     session: SessionDep,
     storage: StorageDep,
@@ -93,6 +117,10 @@ async def upload(
         raise HTTPException(415, "file is not a readable PDF") from None
     if pages > settings.max_pages:
         raise HTTPException(413, f"{pages} pages; the limit is {settings.max_pages}")
+    if caller.on_demo_key and pages > caller.upload_pages:
+        raise HTTPException(
+            413, f"{pages} pages; a demo pass uploads up to {caller.upload_pages} pages"
+        )
 
     digest = hashlib.sha256(data).hexdigest()
     doc = await session.scalar(
@@ -112,6 +140,9 @@ async def upload(
         )
         doc.storage_key = f"{doc.id}/source.pdf"
         session.add(doc)
+    # Charged only for an ingest that will run: after dedupe and the quota checks. A refusal here
+    # leaves the new row uncommitted, so it is rolled back with the session.
+    await spend(request, caller, settings, uploads=1)
     doc.status, doc.error = DocStatus.queued, None
     try:
         await session.commit()
@@ -119,6 +150,7 @@ async def upload(
         # A concurrent upload of the same file won the insert on the unique (workspace, hash)
         # constraint. Return its row.
         await session.rollback()
+        await give_back(caller, uploads=1)
         return await session.scalar(
             select(Document).where(
                 Document.workspace_id == workspace, Document.content_hash == digest
@@ -132,7 +164,7 @@ async def upload(
         await queue.enqueue_job(
             "ingest",
             str(doc.id),
-            key,
+            caller.key,
             request_id=current_request_id(),
             _job_id=f"ingest:{doc.id}",  # arq refuses a duplicate while one is queued or running
         )
@@ -141,39 +173,46 @@ async def upload(
         # Failed, a re-upload retries it and the purge job eventually removes it.
         doc.status, doc.error = DocStatus.failed, "the upload was interrupted; upload it again"
         await session.commit()
+        await give_back(caller, uploads=1)
         raise
     return doc
 
 
+_COMPUTED = ("shared", "sample")
+
+
 @router.get("", response_model=list[DocumentOut], dependencies=[ReadLimit])
-async def list_documents(workspace: WorkspaceDep, session: SessionDep) -> list:
+async def list_documents(caller: CallerDep, session: SessionDep, settings: SettingsDep) -> list:
+    """The caller's documents, then (with a pass) the sample library's."""
     # The UI polls this. Plain rows of just the returned columns: building ORM entities was
     # most of the per-request cost (docs/capacity.md).
-    columns = [getattr(Document, name) for name in DocumentOut.model_fields]
+    columns = [getattr(Document, n) for n in DocumentOut.model_fields if n not in _COMPUTED]
+    shared = (Document.workspace_id != caller.workspace).label("shared")
     result = await session.execute(
-        select(*columns)
-        .where(Document.workspace_id == workspace)
-        .order_by(Document.created_at.desc())
+        select(*columns, shared, Document.meta["sample"].label("sample"))
+        .where(Document.workspace_id.in_(caller.readable(settings)))
+        .order_by(shared, Document.created_at.desc())
     )
     return list(result.all())
 
 
 @router.get("/{document_id}", response_model=DocumentOut, dependencies=[ReadLimit])
 async def get_document(
-    document_id: uuid.UUID, workspace: WorkspaceDep, session: SessionDep
-) -> Document:
-    return await owned_document(session, workspace, document_id)
+    document_id: uuid.UUID, caller: CallerDep, session: SessionDep, settings: SettingsDep
+) -> DocumentOut:
+    return _out(await readable_document(session, caller, settings, document_id), caller)
 
 
 @router.get("/{document_id}/file", dependencies=[ReadLimit])
 async def get_file(
     document_id: uuid.UUID,
     request: Request,
-    workspace: WorkspaceDep,
+    caller: CallerDep,
     session: SessionDep,
     storage: StorageDep,
+    settings: SettingsDep,
 ) -> Response:
-    doc = await owned_document(session, workspace, document_id)
+    doc = await readable_document(session, caller, settings, document_id)
     await end_read(session)  # streaming a large file must not hold a transaction
     return await storage.response(
         doc.storage_key, "application/pdf", request.headers.get("range"), filename=doc.filename
@@ -185,15 +224,16 @@ async def get_figure(
     document_id: uuid.UUID,
     name: str,
     request: Request,
-    workspace: WorkspaceDep,
+    caller: CallerDep,
     session: SessionDep,
     storage: StorageDep,
+    settings: SettingsDep,
 ) -> Response:
     # Figure names are always p<page>_<index>.png. Anything else (dot segments, encoded
     # separators) could address another document's object once keys reach a bucket.
     if not _FIGURE_NAME.fullmatch(name):
         raise HTTPException(404, "figure not found")
-    await owned_document(session, workspace, document_id)
+    await readable_document(session, caller, settings, document_id)
     await end_read(session)
     return await storage.response(
         f"{document_id}/figures/{name}", "image/png", request.headers.get("range")
@@ -204,10 +244,14 @@ async def get_figure(
     "/{document_id}/chunks/{chunk_id}", response_model=list[ElementOut], dependencies=[ReadLimit]
 )
 async def chunk_elements(
-    document_id: uuid.UUID, chunk_id: uuid.UUID, workspace: WorkspaceDep, session: SessionDep
+    document_id: uuid.UUID,
+    chunk_id: uuid.UUID,
+    caller: CallerDep,
+    session: SessionDep,
+    settings: SettingsDep,
 ) -> list[Element]:
     """The page elements (with bboxes) a chunk was built from: what a citation highlights."""
-    await owned_document(session, workspace, document_id)
+    await readable_document(session, caller, settings, document_id)
     chunk = await session.get(Chunk, chunk_id)
     if chunk is None or chunk.document_id != document_id:
         raise HTTPException(404, "chunk not found")

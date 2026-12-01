@@ -10,7 +10,7 @@ from prometheus_client import start_http_server
 from redis.asyncio import Redis
 from sqlalchemy import text
 
-from app.api import analyses, documents, query
+from app.api import analyses, demo, documents, query
 from app.core.limits import Admission, RateLimiter
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContext
@@ -30,6 +30,7 @@ async def lifespan(app: FastAPI):
     app.state.storage = await build_storage(settings)
     app.state.queue = await create_pool(RedisSettings.from_dsn(settings.redis_url))
     app.state.limiter = RateLimiter(app.state.queue)  # not the cache Redis: it evicts buckets
+    app.state.demo_budget = demo.DemoBudget(app.state.queue)  # same reason
     app.state.admission = Admission(settings.max_inflight_model_requests)
     app.state.cache_redis = Redis.from_url(settings.cache_redis_url)
     app.state.answer_cache = AnswerCache(app.state.cache_redis, settings.answer_cache_ttl_s)
@@ -63,6 +64,7 @@ async def _model_timeout(request: Request, exc: ModelTimeout) -> JSONResponse:
 app.include_router(documents.router, prefix="/api/v1")
 app.include_router(query.router, prefix="/api/v1")
 app.include_router(analyses.router, prefix="/api/v1")
+app.include_router(demo.router, prefix="/api/v1")
 
 
 @app.get("/healthz", include_in_schema=False)

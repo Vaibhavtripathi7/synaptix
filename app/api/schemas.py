@@ -19,6 +19,8 @@ class DocumentOut(BaseModel):
     meta: dict
     created_at: datetime
     updated_at: datetime
+    shared: bool = False  # in the sample library, readable through a pass, not the caller's own
+    sample: dict | None = None  # the sample's source, licence and suggested questions
 
 
 class ElementOut(BaseModel):

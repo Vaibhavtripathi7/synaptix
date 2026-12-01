@@ -5,23 +5,28 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
+from app.api.demo import give_back, quota_error, spend
 from app.api.deps import (
     AdmissionDep,
     AnswerCacheDep,
     AnswererDep,
+    Caller,
+    CallerDep,
     ModelLimit,
     SessionDep,
+    SettingsDep,
     WorkspaceDep,
 )
-from app.api.documents import owned_document
+from app.api.documents import readable_document
 from app.core import usage
+from app.core.settings import Settings
 from app.db.models import Chunk, DocStatus, Document, Element, ElementKind
 from app.db.session import end_read
 from app.llm.client import ModelTimeout
@@ -74,12 +79,13 @@ class QueryResponse(BaseModel):
 
 
 async def _searchable(
-    session: AsyncSession, workspace: str, requested: list[uuid.UUID] | None
+    session: AsyncSession, readable: tuple[str, ...], requested: list[uuid.UUID] | None
 ) -> list[uuid.UUID]:
-    """The documents a query may touch: the requested ones if all belong to the workspace,
-    otherwise every ready document in it. A foreign id is a 404, never silently dropped."""
+    """The documents a query may touch: the requested ones if all are readable (the caller's
+    workspace, plus the sample library with a pass), otherwise every ready readable document.
+    A foreign id is a 404, never silently dropped."""
     stmt = select(Document.id).where(
-        Document.workspace_id == workspace, Document.status == DocStatus.ready
+        Document.workspace_id.in_(readable), Document.status == DocStatus.ready
     )
     if requested:
         stmt = stmt.where(Document.id.in_(requested))
@@ -116,7 +122,10 @@ async def _attach_images(session: AsyncSession, passages: list[PassageOut]) -> N
 @router.post("/query", response_model=QueryResponse, dependencies=[ModelLimit])
 async def query(
     body: QueryRequest,
+    request: Request,
     workspace: WorkspaceDep,
+    caller: CallerDep,
+    settings: SettingsDep,
     answerer: AnswererDep,
     admission: AdmissionDep,
     cache: AnswerCacheDep,
@@ -137,7 +146,7 @@ async def query(
     if version and (cached := await cache.get(key_for(version))) is not None:
         return _serve_cached(cached, body.stream, started)  # no database read at all
 
-    document_ids = await _searchable(session, workspace, body.document_ids)
+    document_ids = await _searchable(session, caller.readable(settings), body.document_ids)
     if not document_ids:
         raise HTTPException(404, "no ready documents to search in this workspace")
     await end_read(session)  # waits and model calls below must not hold locks
@@ -154,9 +163,15 @@ async def query(
         return _serve_cached(cached, body.stream, started)
 
     try:
+        await spend(request, caller, settings, questions=1)  # a demo pass pays only for a miss
+    except BaseException:
+        cache.abandon(key)
+        raise
+    try:
         ticket = admission.enter()
     except BaseException:
         cache.abandon(key)
+        await give_back(caller, questions=1)
         raise
     streaming = False  # once true, the stream below owns the slot and the leadership
     try:
@@ -188,6 +203,12 @@ async def query(
                 degraded=retrieval.degraded,
             )
         streaming = True
+    except Exception as exc:
+        cache.abandon(key)
+        await give_back(caller, questions=1)  # the model work failed: the pass gets it back
+        if (mapped := quota_error(exc, caller)) is not None:
+            raise mapped from exc
+        raise
     except BaseException:
         cache.abandon(key)
         raise
@@ -209,10 +230,14 @@ async def query(
                     timings.setdefault("first_token", time.perf_counter() - asked)
                     tokens.append(token)
                     yield _sse("token", token)
-            except ModelTimeout:
+            except Exception as exc:
                 # Headers went out with the passages, so the failure travels as an event.
+                mapped = quota_error(exc, caller)
+                if not isinstance(exc, ModelTimeout) and mapped is None:
+                    raise
                 cache.abandon(key)
-                yield _sse("error", {"detail": TIMEOUT_DETAIL})
+                await give_back(caller, questions=1)
+                yield _sse("error", {"detail": mapped.detail if mapped else TIMEOUT_DETAIL})
                 return
             timings.setdefault("first_token", time.perf_counter() - asked)
             answer = _only_valid_citations("".join(tokens), passages)
@@ -290,47 +315,68 @@ def _sse(event: str, data) -> str:
 @router.post("/documents/{document_id}/summary", dependencies=[ModelLimit])
 async def summary(
     document_id: uuid.UUID,
-    workspace: WorkspaceDep,
+    request: Request,
+    caller: CallerDep,
+    settings: SettingsDep,
     answerer: AnswererDep,
     admission: AdmissionDep,
     session: SessionDep,
     refresh: bool = False,
 ) -> dict:
     """Map-reduce summary of a ready document; cached on the document until `refresh=true`."""
-    doc = await _ready(session, workspace, document_id)
+    doc = await _ready(session, caller, settings, document_id)
     if doc.summary is None or refresh:
-        ticket = admission.enter()
-        try:
-            await summarize_document(session, doc, answerer.llm)
-        finally:
-            ticket.release()
+        await _charged(
+            request, caller, settings, admission, summarize_document(session, doc, answerer.llm)
+        )
     return {"document_id": doc.id, "summary": doc.summary}
 
 
 @router.post("/documents/{document_id}/graph", dependencies=[ModelLimit])
 async def graph(
     document_id: uuid.UUID,
-    workspace: WorkspaceDep,
+    request: Request,
+    caller: CallerDep,
+    settings: SettingsDep,
     answerer: AnswererDep,
     admission: AdmissionDep,
     session: SessionDep,
     refresh: bool = False,
 ) -> dict:
     """Entity-relation graph of a ready document; cached until `refresh=true`."""
-    doc = await _ready(session, workspace, document_id)
+    doc = await _ready(session, caller, settings, document_id)
     # `graph` is a deferred column; async SQLAlchemy forbids the implicit load, so ask for it.
     graph = await session.scalar(select(Document.graph).where(Document.id == doc.id))
     if graph is None or refresh:
-        ticket = admission.enter()
-        try:
-            graph = await build_graph(session, doc, answerer.llm)
-        finally:
-            ticket.release()
+        graph = await _charged(
+            request, caller, settings, admission, build_graph(session, doc, answerer.llm)
+        )
     return graph
 
 
-async def _ready(session: AsyncSession, workspace: str, document_id: uuid.UUID) -> Document:
-    doc = await owned_document(session, workspace, document_id)
+async def _charged(request: Request, caller: Caller, settings: Settings, admission, work):
+    """Runs one question's worth of model work, charged to a demo pass and refunded on failure."""
+    try:
+        await spend(request, caller, settings, questions=1)
+        ticket = admission.enter()
+    except BaseException:
+        work.close()  # never awaited: close it so it isn't reported as a leak
+        raise
+    try:
+        return await work
+    except Exception as exc:
+        await give_back(caller, questions=1)
+        if (mapped := quota_error(exc, caller)) is not None:
+            raise mapped from exc
+        raise
+    finally:
+        ticket.release()
+
+
+async def _ready(
+    session: AsyncSession, caller: Caller, settings: Settings, document_id: uuid.UUID
+) -> Document:
+    doc = await readable_document(session, caller, settings, document_id)
     if doc.status is not DocStatus.ready:
         raise HTTPException(409, f"document is {doc.status.value}, not ready")
     return doc
