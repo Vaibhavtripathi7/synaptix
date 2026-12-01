@@ -1,3 +1,4 @@
+import mimetypes
 from contextlib import asynccontextmanager
 
 import structlog
@@ -82,6 +83,14 @@ async def readyz() -> dict:
     await app.state.queue.ping()
     return {"status": "ready"}
 
+
+def register_web_types() -> None:
+    """Types the static site uses that a slim image's Python may not know (3.12 lacks .webp, and
+    there is no /etc/mime.types): without them they go out as application/octet-stream."""
+    mimetypes.add_type("image/webp", ".webp")
+
+
+register_web_types()
 
 # Last: the UI is a static single page; mounted after the API and probes so it never shadows them.
 app.mount("/", StaticFiles(directory="web", html=True), name="ui")
