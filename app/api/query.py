@@ -143,7 +143,7 @@ async def query(
 ):
     """Answer a question with citations. With `stream: true` the response is Server-Sent
     Events: one `passages` event, then `token` events, then `done` (or `error`)."""
-    started = time.perf_counter()
+    clock = time.perf_counter()  # not `started`: that name is the stream's flag below
 
     # Answers about the sample library alone are cached once for every pass (the "shared" scope);
     # everything else per workspace. A shared entry is only ever stored after the ids it names
@@ -160,7 +160,7 @@ async def query(
     # neither a hit nor a coalesced answer takes one of the replica's model slots.
     version = await cache.version(scope)
     if version and (cached := await cache.get(key_for(version))) is not None:
-        return _serve_cached(cached, body.stream, started)  # no database read at all
+        return _serve_cached(cached, body.stream, clock)  # no database read at all
 
     document_ids = await _searchable(session, caller.readable(settings), body.document_ids)
     if not document_ids:
@@ -169,7 +169,7 @@ async def query(
         shared, scope = False, workspace  # mixes own documents in: cache per workspace
         version = await cache.version(scope)
         if version and (cached := await cache.get(key_for(version))) is not None:
-            return _serve_cached(cached, body.stream, started)
+            return _serve_cached(cached, body.stream, clock)
     await end_read(session)  # waits and model calls below must not hold locks
     version = version or await cache.mint_version(scope, pinned=shared)
     key = key_for(version)
@@ -182,7 +182,7 @@ async def query(
         except TimeoutError:
             cached = None  # the leader is stuck; compute independently
     if cached is not None:
-        return _serve_cached(cached, body.stream, started)
+        return _serve_cached(cached, body.stream, clock)
 
     try:
         await spend(request, caller, settings, questions=1)  # a demo pass pays only for a miss
@@ -217,7 +217,7 @@ async def query(
             timings.setdefault("first_token", time.perf_counter() - asked)
             payload["answer"] = _only_valid_citations("".join(tokens), passages)
             await cache.put(key, payload, ttl_s=keep_s)
-            timings["total"] = time.perf_counter() - started
+            timings["total"] = time.perf_counter() - clock
             return QueryResponse(
                 **payload,
                 usage=usage.current().as_dict(),
@@ -264,7 +264,7 @@ async def query(
             timings.setdefault("first_token", time.perf_counter() - asked)
             answer = _only_valid_citations("".join(tokens), passages)
             await cache.put(key, payload | {"answer": answer}, ttl_s=keep_s)
-            timings["total"] = time.perf_counter() - started
+            timings["total"] = time.perf_counter() - clock
             done = {"queries": retrieval.queries, "candidates": retrieval.candidates}
             # Tokens are already on the wire, so a streamed answer cannot be rewritten; the final
             # event names the citations that are real, and the cached copy is the cleaned one.
@@ -299,9 +299,9 @@ def _rounded(timings: dict[str, float]) -> dict[str, float]:
     return {k: round(v, 3) for k, v in timings.items()}
 
 
-def _serve_cached(cached: dict, stream: bool, started: float):
+def _serve_cached(cached: dict, stream: bool, clock: float):
     zero = usage.current().as_dict()
-    timings = {"total": round(time.perf_counter() - started, 3)}
+    timings = {"total": round(time.perf_counter() - clock, 3)}
     if not stream:
         return QueryResponse(**cached, usage=zero, cached=True, timings=timings)
 

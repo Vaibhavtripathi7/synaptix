@@ -598,6 +598,7 @@ async def test_a_streamed_answer_reports_timings_when_done(
     )
     done = _sse(r.text)[-1][1]
     assert set(done["timings"]) == {"expand", "search", "rerank", "first_token", "total"}
+    assert done["timings"]["first_token"] <= done["timings"]["total"] < 60
     assert done["degraded"] == []
 
 
