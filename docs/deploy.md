@@ -17,7 +17,7 @@ their own free Gemini key. Users' keys pay for their own model calls; the VM is 
    deployment regions* -> the allowed locations. A VM in any other region fails with
    `RequestDisallowedByAzure`. (One account's list, for example, was Korea Central, Malaysia
    West, Indonesia Central, East Asia and India South Central, without Central India; the VM
-   went to India South Central, Hyderabad.)
+   went to India South Central.)
 3. **Cost Management -> Budgets**: set the budget to the credit, with alerts at 50% and 80%. The
    credit cannot be overspent, but the alert is what warns you before the site goes dark.
 

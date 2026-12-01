@@ -2,8 +2,184 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="refresh" content="0; url=/app/">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Synaptix</title>
+  <meta name="description" content="Ask your lecture notes, papers and handwritten pages questions, and see the page each answer came from.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
+  <link rel="stylesheet" href="landing.css">
 </head>
-<body><a href="/app/">Open Synaptix</a></body>
+<body>
+  <header class="bar">
+    <a class="name" href="/">Synaptix</a>
+    <nav>
+      <a href="https://github.com/Vaibhavtripathi7/synaptix">Code on GitHub</a>
+      <a class="button" href="/app/">Open the app</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="pitch">
+        <h1>Ask your notes. See the page the answer came from.</h1>
+        <p class="lede">Synaptix reads lecture slides, papers and handwritten notes, scanned pages
+          included, and answers questions about them with numbered citations. Each number opens the
+          page it rests on, and on a typed page the passage is marked.</p>
+        <p class="lede">It is built to be hosted for strangers, so most of the work is in the
+          backend: retrieval, isolation between users, limits, caching, and deadlines on every
+          model call.</p>
+        <div class="actions">
+          <a class="button" href="/app/">Open the app</a>
+          <a class="quiet" href="#how">How a question is answered</a>
+        </div>
+        <p class="access">If I've written to you, your email has a link with 15 questions on me.
+          Anyone else can bring a free Gemini key from
+          <a href="https://aistudio.google.com/apikey">Google AI Studio</a>.</p>
+      </div>
+
+      <figure class="specimen" aria-label="Recorded answers from the live site">
+        <div class="tabs" role="tablist" id="specimen-tabs"></div>
+        <div class="sheet">
+          <p class="question" id="specimen-question"></p>
+          <div class="answer" id="specimen-answer">
+            <noscript><p>The recorded answers need JavaScript. The app itself is at /app/.</p></noscript>
+          </div>
+          <div class="evidence">
+            <p class="where" id="specimen-where"></p>
+            <div class="page"><img id="specimen-page" alt="" width="980" height="900"></div>
+          </div>
+        </div>
+        <figcaption id="specimen-caption">Recorded from the live site. Click a number in the answer
+          to see its page.</figcaption>
+      </figure>
+    </section>
+
+    <section class="about">
+      <!-- STORY: his words, 4-6 lines. Replace this paragraph. -->
+      <p>Built by Vaibhav Tripathi, a final-year student at Delhi Technological University, for his
+        own lecture notes and papers. The handwritten notes in the examples are his.</p>
+    </section>
+
+    <section class="how" id="how">
+      <h2>What happens when you ask</h2>
+      <p class="intro">One question, measured on the live server on 2 December 2026, drawn to
+        scale. A slow model can't hold it up: every model call has a deadline, and the optional
+        steps are skipped rather than waited for.</p>
+
+      <div class="timeline" role="img" aria-label="Rewrite 1.1 seconds, search 0.5, rerank 2.5, first word 0.9, rest of the answer 0.5; 5.5 seconds in all">
+        <span class="seg s1" style="flex-grow:1.139"><i>1</i> <b>1.1 s</b></span>
+        <span class="seg s2" style="flex-grow:0.467"><i>2</i> <b>0.5</b></span>
+        <span class="seg s3" style="flex-grow:2.462"><i>3</i> <b>2.5 s</b></span>
+        <span class="seg s4" style="flex-grow:0.932"><i>4</i> <b>0.9 s</b> to the first word</span>
+        <span class="seg s5" style="flex-grow:0.488"></span>
+      </div>
+      <p class="scale"><span>0 s</span><span>5.5 s, the whole answer</span></p>
+
+      <ol class="steps">
+        <li><h3>Rewrite the question</h3>
+          <p>The model writes two more versions of it in the documents' vocabulary. Skipped if it
+            takes more than 5 seconds.</p>
+          <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/app/rag/answer.py">app/rag/answer.py</a></li>
+        <li><h3>Search two ways</h3>
+          <p>Each version is searched by meaning (pgvector, HNSW) and by words (Postgres full-text,
+            terms ORed). Six rankings are fused with reciprocal rank fusion into 40 candidates.</p>
+          <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/app/retrieval/hybrid.py">app/retrieval/hybrid.py</a></li>
+        <li><h3>Rerank</h3>
+          <p>The model grades all 40 at once and the best 8 are kept, a short section replacing its
+            chunk when it fits. Skipped, keeping the fused order, if it takes more than 8 seconds.</p>
+          <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/app/retrieval/rerank.py">app/retrieval/rerank.py</a></li>
+        <li><h3>Answer with citations</h3>
+          <p>The passages go into the prompt fenced with a random marker, so text inside a PDF can't
+            pose as instructions. The answer streams back; a citation to a passage the model was
+            never shown is removed.</p>
+          <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/app/llm/untrusted.py">app/llm/untrusted.py</a></li>
+        <li><h3>Remember it</h3>
+          <p>A cited answer is cached under a version of the library that changes when a document
+            is added or removed, so a stale answer is never served. The suggested questions on
+            the samples come back in about a millisecond.</p>
+          <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/app/rag/cache.py">app/rag/cache.py</a></li>
+      </ol>
+    </section>
+
+    <section class="backend">
+      <h2>Built to be hosted for strangers</h2>
+      <dl>
+        <div><dt>No accounts, and still separated</dt>
+          <dd>Each browser holds a random 256-bit workspace token; only its SHA-256 is stored, and a
+            document in someone else's workspace is a 404, not a 403, so its existence isn't
+            disclosed.</dd></div>
+        <div><dt>Nobody's key is stored</dt>
+          <dd>Users bring their own Gemini key, which travels as a header and, for background jobs,
+            as a masked value that is gone when the job ends. A invite link spends a key of mine
+            instead, charged per question in one atomic update and refunded if the model fails.</dd></div>
+        <div><dt>Deadlines on every model call</dt>
+          <dd>On 1 December one call sat for 344.7 seconds and a question took six minutes. Now
+            each attempt has a deadline, and a model that hangs or is overloaded is tried last for
+            the next 30 seconds.</dd></div>
+        <div><dt>Limits that hold across replicas</dt>
+          <dd>Token buckets per workspace and per IP, in one Lua script on Redis's clock, answer
+            429. Each replica caps model work in flight and answers 503 instead of queueing.</dd></div>
+        <div><dt>Untrusted PDFs, parsed in a box</dt>
+          <dd>Every upload is parsed in a child process under memory and CPU limits, and the result
+            comes back as JSON, never pickle. Scanned pages are read by a vision model, six to a
+            request.</dd></div>
+        <div><dt>Search that doesn't starve small libraries</dt>
+          <dd>An HNSW index filters by workspace after it searches, so a small workspace could get
+            fewer results than it has. pgvector's iterative scan fixes it; a test forces the index
+            plan to prove both the failure and the fix.</dd></div>
+        <div><dt>Its own S3 client</dt>
+          <dd>Async, over httpx, with a hand-written SigV4 signer, tested against AWS's published
+            vectors and a server that checks signatures.</dd></div>
+        <div><dt>Something to look at when it breaks</dt>
+          <dd>Prometheus metrics, a Grafana dashboard, and nine alert rules that are themselves
+            tested. Every log line carries the request's id, into the background jobs it starts.</dd></div>
+      </dl>
+    </section>
+
+    <section class="numbers">
+      <h2>Measured</h2>
+      <table>
+        <tbody>
+          <tr><th>A new question, live</th><td>5.5 s on the server, 5.9 s from Delhi</td><td>one took 6 minutes on 1 December, on a laptop, before the deadlines</td></tr>
+          <tr><th>A suggested question</th><td>0.2 s from Delhi</td><td>served from the cache, no model call</td></tr>
+          <tr><th>33 handwritten pages, ingested</th><td>64 s on the server</td><td>483 s on 28 November, on a laptop, mostly waiting on slow model calls</td></tr>
+          <tr><th>Database reads per second</th><td>+68%, p99 639 to 182 ms</td><td>laptop, 4 processes on 2 pinned cores</td></tr>
+          <tr><th>Cached answers per second</th><td>+69%, p99 220 to 123 ms</td><td>laptop, same method</td></tr>
+          <tr><th>Tests</th><td>156</td><td>including a fake Gemini API driven through the real SDK</td></tr>
+        </tbody>
+      </table>
+      <p class="method">Live numbers are from the server, a 2-vCPU, 4 GiB Azure VM in India.
+        Laptop numbers compare each change with its parent commit, as the median of three runs, and
+        say nothing about the server. <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/bench/latency.md">bench/latency.md</a>,
+        <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/docs/capacity.md">docs/capacity.md</a></p>
+    </section>
+
+    <section class="limits">
+      <h2>What it doesn't do yet</h2>
+      <ul>
+        <li>It runs on Gemini's free tier, so the demo has a daily budget. If it's used up, the app
+          says so and asks for a key.</li>
+        <li>A scanned page has no text positions, so its citations open the page without marking
+          the passage.</li>
+        <li>The retrieval evaluation is being redone on a larger question set, so there are no
+          quality scores on this page.</li>
+        <li>It is one small server with no second machine to fail over to.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <p>Synaptix, by Vaibhav Tripathi.</p>
+    <p><a href="https://github.com/Vaibhavtripathi7/synaptix">github.com/Vaibhavtripathi7/synaptix</a></p>
+    <p><a href="mailto:vaibhavtripathi2020@gmail.com">vaibhavtripathi2020@gmail.com</a></p>
+    <p class="fine">Sample papers: Walther et al. (2016), CC BY-NC-ND 3.0; Lu et al. (2023), CC BY 4.0.</p>
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/15.0.7/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js"></script>
+  <script src="landing.js" defer></script>
+</body>
 </html>

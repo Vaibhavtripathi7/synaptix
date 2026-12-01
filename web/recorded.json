@@ -1,0 +1,105 @@
+[
+ {
+  "document": "Unit 2: Single-Phase AC Circuits (handwritten notes)",
+  "source": "Lecture notes handwritten by Vaibhav Tripathi at DTU, transcribed by the vision model",
+  "licence": "Shared by the author",
+  "question": "What is the power factor of an RL circuit and how is it calculated?",
+  "answer": "Based on the provided passages, the power factor of an RL circuit is lagging [1][4]. It can be calculated using the following formulas:\n\n* In terms of active power ($P$) and apparent power ($S$):\n  $$\\text{power factor} = \\frac{\\text{Active Power}}{\\text{Apparent Power}} = \\frac{P}{S} = \\cos\\theta$$ [1]\n\n* In terms of resistance ($R$) and impedance ($Z$):\n  $$\\cos\\theta = \\frac{R}{Z}$$ [1]\n\n* In terms of voltages ($V_R$ and $V$):\n  $$\\cos\\theta = \\frac{V_R}{V}$$ [1]",
+  "passages": [
+   {
+    "n": 1,
+    "page": 5,
+    "image": "media/recorded/d96012c0-p5-1.webp",
+    "highlighted": false,
+    "heading": "Unit 2: Single / We can compare the phasors of two sinusoids provided: $v_1(t), v_2(t)$"
+   },
+   {
+    "n": 4,
+    "page": 6,
+    "image": "media/recorded/d96012c0-p6-4.webp",
+    "highlighted": false,
+    "heading": "Unit 2: Single / We can compare the phasors of two sinusoids provided: $v_1(t), v_2(t)$"
+   }
+  ],
+  "recorded": "2026-12-02",
+  "label": "My handwritten notes"
+ },
+ {
+  "document": "Modeling and Optimization Algorithms in Ship Weather Routing",
+  "source": "Walther, Rizvanolli, Wendebourg and Jahn, International Journal of e-Navigation and Maritime Economy 4 (2016) 31-45",
+  "licence": "CC BY-NC-ND 3.0",
+  "question": "What are the drawbacks of the isochrone method?",
+  "answer": "Based on the provided passages, the drawbacks of the isochrone method include:\n\n* **Computer application issues:** Implementing the original isochrone method for computer applications is problematic because so-called isochrone loops may occur [1].\n* **Limitations on objectives:** Grid-based approaches like isochrone methods rather consider a single objective [5].\n* **Limitations on constraints and variables:** Isochrone methods may be limited regarding the number of constraints and variables taken into account [5].\n* **Fuel consumption:** Because the modified isochrone procedure is based on the assumption of constant engine power, the resulting route does not actually minimize fuel consumption; rather, the reduced consumption results from the optimal path being the least fuel-consuming path for a constant engine power that provides on-time arrival [2].",
+  "passages": [
+   {
+    "n": 1,
+    "page": 6,
+    "image": "media/recorded/3ae42b0f-p6-1.webp",
+    "highlighted": true,
+    "heading": "III. Discrete Optimization Methods (Grid-based Approaches) / 3.1. Original Isochrone Method"
+   },
+   {
+    "n": 2,
+    "page": 7,
+    "image": "media/recorded/3ae42b0f-p7-2.webp",
+    "highlighted": true,
+    "heading": "III. Discrete Optimization Methods (Grid-based Approaches) / 3.2. Modified Isochrone Method"
+   },
+   {
+    "n": 5,
+    "page": 13,
+    "image": "media/recorded/3ae42b0f-p13-5.webp",
+    "highlighted": true,
+    "heading": "Modeling and Optimization Algorithms in Ship Weather Routing / VI. Discussion and Conclusions"
+   }
+  ],
+  "recorded": "2026-12-02",
+  "label": "Ship weather routing paper"
+ },
+ {
+  "document": "A CNN-Transformer Hybrid Model Based on CSWin Transformer for UAV Image Object Detection",
+  "source": "Lu, Lan, Niu, Liu, Lyu, Shi and Wang, IEEE JSTARS (2023), accepted author's version, DOI 10.1109/JSTARS.2023.3234161",
+  "licence": "CC BY 4.0",
+  "question": "What makes object detection in UAV images hard?",
+  "answer": "Object detection in UAV images is challenging due to the following factors:\n\n* **Complex backgrounds, diverse scales, and uneven distribution of objects:** Objects in UAV images exhibit a complex background, diverse scales [3], and an uneven distribution (such as dense aggregation in city centers versus sparse distribution in suburbs) [2]. \n* **Significant variation in object scale:** Changes in the flight altitude [1] and diverse camera angles [2] cause the scale of objects to vary significantly (with most object sizes being less than 32 pixels in datasets like VisDrone2021-DET) [1, 2, 7].\n* **Different luminance and fine-grained categories:** Candidate objects have varying luminance [1, 2], and the object categories present can be fine-grained [7].\n* **Natural environmental factors:** Natural factors such as clouds, rain, fog, and snow can cause object detection in UAV images to fail [2].\n* **Small object size and insufficient details:** Many small objects appear at long distances or oblique angles, occupying fewer pixels in the images with insufficient details [6].",
+  "passages": [
+   {
+    "n": 1,
+    "page": 4,
+    "image": "media/recorded/01a5843e-p4-1.webp",
+    "highlighted": true,
+    "heading": "II. RELATED WORKS / C. CNN-Transformer Hybrid Methods for Object Detection"
+   },
+   {
+    "n": 2,
+    "page": 2,
+    "image": "media/recorded/01a5843e-p2-2.webp",
+    "highlighted": true,
+    "heading": "A CNN-Transformer Hybrid Model Based on CSWin Transformer for UAV Image Object Detection / I. INTRODUCTION"
+   },
+   {
+    "n": 3,
+    "page": 1,
+    "image": "media/recorded/01a5843e-p1-3.webp",
+    "highlighted": true,
+    "heading": "A CNN-Transformer Hybrid Model Based on CSWin Transformer for UAV Image Object Detection"
+   },
+   {
+    "n": 6,
+    "page": 8,
+    "image": "media/recorded/01a5843e-p8-6.webp",
+    "highlighted": true,
+    "heading": "III. PROPOSED METHOD / E. Slicing-Based Inference"
+   },
+   {
+    "n": 7,
+    "page": 8,
+    "image": "media/recorded/01a5843e-p8-7.webp",
+    "highlighted": true,
+    "heading": "III. PROPOSED METHOD / A. Datasets and Pretrained Models"
+   }
+  ],
+  "recorded": "2026-12-02",
+  "label": "UAV object detection paper"
+ }
+]
