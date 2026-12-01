@@ -8,6 +8,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     ARRAY,
     BigInteger,
+    Boolean,
     Computed,
     DateTime,
     Enum,
@@ -187,3 +188,23 @@ class AnalysisRun(Base):
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DemoPass(Base):
+    """An invite link to the demo: questions and uploads on the server's demo key, within an
+    allowance, until it expires or is revoked. Only the code's SHA-256 is stored."""
+
+    __tablename__ = "demo_passes"
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    label: Mapped[str] = mapped_column(String(64))  # who it was for, e.g. alex
+    questions_allowed: Mapped[int] = mapped_column(Integer)
+    questions_used: Mapped[int] = mapped_column(Integer, default=0)
+    uploads_allowed: Mapped[int] = mapped_column(Integer)
+    uploads_used: Mapped[int] = mapped_column(Integer, default=0)
+    max_upload_pages: Mapped[int] = mapped_column(Integer)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

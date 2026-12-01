@@ -95,6 +95,16 @@ class Settings(BaseSettings):
     # reported in tokens only: prices change, and a stale default would report a wrong cost.
     llm_prices_per_mtok: dict[str, tuple[float, float]] = {}
 
+    # Invite links. Requests carrying a valid pass (X-Demo-Pass) and no key of their own are paid
+    # for with `demo_gemini_key` and charged to the pass; without a pass the demo key is never
+    # used. `demo_workspace` is the SHA-256 of the sample library's workspace token: its documents
+    # are readable by any valid pass. `demo_daily_units` caps demo-key spending across all passes
+    # per Pacific day (when Google's free tier resets): a question is 1 unit, an upload 3.
+    public_url: str = "http://localhost:8000"
+    demo_gemini_key: SecretStr | None = None
+    demo_workspace: str | None = None
+    demo_daily_units: int = 18
+
     # Retrieval stack. `local` variants need the optional `sentence-transformers` extra.
     embedding_provider: Literal["gemini", "local"] = "gemini"
     embedding_model: str = "gemini-embedding-001"
