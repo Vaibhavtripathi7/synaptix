@@ -53,11 +53,11 @@ class CountingModel:
 
     async def answer(self, question, passages, style="standard"):
         self.answers += 1
-        return f"answer to: {question}"
+        return f"answer to: {question} [1]"
 
     async def stream(self, question, passages, style="standard"):
         self.answers += 1
-        for token in ("half ", "an ", "answer"):
+        for token in ("half ", "an ", "answer [1]"):  # cites, as answers must to be cached
             yield token
 
 

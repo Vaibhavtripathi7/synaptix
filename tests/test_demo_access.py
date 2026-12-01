@@ -348,3 +348,17 @@ async def test_prewarm_asks_each_suggested_question_on_the_operators_key(
         r = await c.post("/api/v1/query", json=QUESTION | {"document_ids": [demo.sample_id]})
     assert r.json()["cached"] is True
     assert await _used(demo.code) == (0, 0)
+
+
+async def test_an_answer_that_cites_nothing_is_not_cached(demo, shared_cache, monkeypatch):
+    """An uncited answer can't show where it came from; pinned in the shared cache it would be
+    served to every visitor for a month. Recompute it next time instead (2026-12-02)."""
+    from tests import fake_gemini as fake_module
+
+    monkeypatch.setattr(fake_module, "ANSWER", "The power factor is cos theta = R/Z.")
+    ask = QUESTION | {"document_ids": [demo.sample_id]}
+    async with demo.client(**demo.visitor) as c:
+        first = (await c.post("/api/v1/query", json=ask)).json()
+        second = (await c.post("/api/v1/query", json=ask)).json()
+    assert first["answer"] == "The power factor is cos theta = R/Z."
+    assert second["cached"] is False

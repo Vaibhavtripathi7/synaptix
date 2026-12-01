@@ -98,6 +98,16 @@ async def _searchable(
 _SHARED_TTL_S = 30 * 86_400  # sample-library answers: kept a month, until a sample changes
 
 
+async def _keep(cache, key: str, payload: dict, ttl_s: int | None) -> None:
+    """Caches an answer only if it cites something. One that cites nothing can't show where it
+    came from, and the next ask may do better; cached, it would be served as is until it
+    expired, for a sample question to every visitor for a month."""
+    if _cited(payload["answer"]):
+        await cache.put(key, payload, ttl_s=ttl_s)
+    else:
+        cache.abandon(key)  # releases anyone waiting on it; they compute for themselves
+
+
 async def _all_in(session: AsyncSession, ids: list[uuid.UUID], workspace: str) -> bool:
     n = await session.scalar(
         select(func.count()).where(Document.id.in_(ids), Document.workspace_id == workspace)
@@ -216,7 +226,7 @@ async def query(
                 tokens.append(token)
             timings.setdefault("first_token", time.perf_counter() - asked)
             payload["answer"] = _only_valid_citations("".join(tokens), passages)
-            await cache.put(key, payload, ttl_s=keep_s)
+            await _keep(cache, key, payload, keep_s)
             timings["total"] = time.perf_counter() - clock
             return QueryResponse(
                 **payload,
@@ -263,7 +273,7 @@ async def query(
                 return
             timings.setdefault("first_token", time.perf_counter() - asked)
             answer = _only_valid_citations("".join(tokens), passages)
-            await cache.put(key, payload | {"answer": answer}, ttl_s=keep_s)
+            await _keep(cache, key, payload | {"answer": answer}, keep_s)
             timings["total"] = time.perf_counter() - clock
             done = {"queries": retrieval.queries, "candidates": retrieval.candidates}
             # Tokens are already on the wire, so a streamed answer cannot be rewritten; the final
