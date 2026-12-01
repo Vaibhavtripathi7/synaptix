@@ -514,3 +514,130 @@ async def test_every_model_request_has_an_output_cap(api, fake_gemini, small_pdf
     assert generations
     for call in generations:
         assert 0 < call.body["generationConfig"]["maxOutputTokens"] <= cap, call.method
+
+
+@pytest.fixture
+def stage_models(monkeypatch):
+    """Each stage on its own model, with deadlines short enough for a test."""
+    settings = get_settings().model_copy(
+        update={
+            "llm_chains": {"expand": ["m-expand"], "rerank": ["m-rerank"], "answer": ["m-answer"]},
+            "expand_timeout_s": 0.2,
+            "rerank_timeout_s": 0.2,
+            "answer_first_token_timeout_s": 0.2,
+            "llm_wait_on_rate_limit": False,  # as API processes run
+        }
+    )
+    monkeypatch.setattr(answer_module, "get_settings", lambda: settings)
+    answer_module.answerer_for.cache_clear()
+    yield settings
+    answer_module.answerer_for.cache_clear()
+
+
+def _generated_models(fake_gemini) -> list[str]:
+    return [c.model for c in fake_gemini.calls if c.method != "batchEmbedContents"]
+
+
+async def test_each_stage_uses_its_own_model(api, fake_gemini, small_pdf, stage_models):
+    await _ingest(api, small_pdf)
+    fake_gemini.calls.clear()
+    r = await api.post("/api/v1/query", json={"question": "What drove revenue growth?"})
+    assert r.status_code == 200, r.text
+    assert _generated_models(fake_gemini) == ["m-expand", "m-rerank", "m-answer"]
+
+
+async def test_a_hung_expansion_still_answers_with_the_question_alone(
+    api, fake_gemini, small_pdf, stage_models
+):
+    await _ingest(api, small_pdf)
+    fake_gemini.hang = {"m-expand"}
+    question = "What drove revenue growth?"
+    r = await api.post("/api/v1/query", json={"question": question})
+    body = r.json()
+    assert r.status_code == 200, body
+    assert body["queries"] == [question]
+    assert body["degraded"] == ["expand"]
+    assert body["timings"]["expand"] < 1.0
+
+
+async def test_a_hung_rerank_keeps_the_fused_order(api, fake_gemini, small_pdf, stage_models):
+    await _ingest(api, small_pdf)
+    fake_gemini.hang = {"m-rerank"}
+    r = await api.post("/api/v1/query", json={"question": "What drove revenue growth?"})
+    body = r.json()
+    assert r.status_code == 200, body
+    assert body["answer"] == ANSWER and body["passages"]
+    assert body["degraded"] == ["rerank"]
+
+
+async def test_a_hung_answer_is_a_504(api, fake_gemini, small_pdf, stage_models):
+    await _ingest(api, small_pdf)
+    fake_gemini.hang = {"m-answer"}
+    started = asyncio.get_running_loop().time()
+    r = await api.post("/api/v1/query", json={"question": "What drove revenue growth?"})
+    assert r.status_code == 504, r.text
+    assert r.json()["detail"] == "the model didn't answer in time; try again"
+    assert asyncio.get_running_loop().time() - started < 1.5
+
+
+async def test_an_answer_reports_its_stage_timings(api, fake_gemini, small_pdf, stage_models):
+    await _ingest(api, small_pdf)
+    r = await api.post("/api/v1/query", json={"question": "What drove revenue growth?"})
+    timings = r.json()["timings"]
+    assert set(timings) == {"expand", "search", "rerank", "first_token", "total"}
+    assert all(v >= 0 for v in timings.values())
+    assert timings["total"] >= timings["first_token"]
+
+
+async def test_a_streamed_answer_reports_timings_when_done(
+    api, fake_gemini, small_pdf, stage_models
+):
+    await _ingest(api, small_pdf)
+    r = await api.post(
+        "/api/v1/query", json={"question": "What drove revenue growth?", "stream": True}
+    )
+    done = _sse(r.text)[-1][1]
+    assert set(done["timings"]) == {"expand", "search", "rerank", "first_token", "total"}
+    assert done["degraded"] == []
+
+
+async def test_concurrent_questions_survive_a_per_minute_limit(
+    api, fake_gemini, small_pdf, stage_models, monkeypatch
+):
+    await _ingest(api, small_pdf)
+    chains = stage_models.llm_chains | {"answer": ["m-answer", "m-answer-2"]}
+    monkeypatch.setattr(stage_models, "llm_chains", chains)
+    answer_module.answerer_for.cache_clear()
+    fake_gemini.script["m-answer"] = [quota_error("Minute"), quota_error("Minute")]
+    questions = ["What drove revenue growth?", "Who reported the costs?", "What changed in Q3?"]
+    rs = await asyncio.gather(*(api.post("/api/v1/query", json={"question": q}) for q in questions))
+    assert [r.status_code for r in rs] == [200, 200, 200], [r.text for r in rs]
+
+
+async def test_a_hung_streamed_answer_ends_with_an_error_event(
+    api, fake_gemini, small_pdf, stage_models
+):
+    """Headers are already sent when the answer starts, so the failure travels as an event."""
+    await _ingest(api, small_pdf)
+    fake_gemini.hang = {"m-answer"}
+    r = await api.post(
+        "/api/v1/query", json={"question": "What drove revenue growth?", "stream": True}
+    )
+    events = _sse(r.text)
+    assert events[0][0] == "passages"
+    assert events[-1] == ("error", {"detail": "the model didn't answer in time; try again"})
+
+
+async def test_a_model_that_hung_on_expansion_is_tried_last_for_the_answer(
+    api, fake_gemini, small_pdf, stage_models, monkeypatch
+):
+    await _ingest(api, small_pdf)
+    chain = ["m-slow", "m-ok"]
+    monkeypatch.setattr(stage_models, "llm_chains", {"expand": chain, "answer": chain})
+    answer_module.answerer_for.cache_clear()
+    fake_gemini.calls.clear()
+    fake_gemini.hang = {"m-slow"}
+    r = await api.post("/api/v1/query", json={"question": "What drove revenue growth?"})
+    assert r.status_code == 200, r.text
+    answer_calls = [c.model for c in fake_gemini.calls if c.method == "streamGenerateContent"]
+    assert answer_calls == ["m-ok"]

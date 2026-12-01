@@ -82,6 +82,7 @@ class Gemini:
             False: [settings.llm_model, *settings.llm_fallback_models],
             True: [settings.llm_model_strong, *settings.llm_fallback_models],
         }
+        self._routes = settings.llm_chains
         self._embedding_model = settings.embedding_model
         self._embedding_dim = settings.embedding_dim
         self._sem = asyncio.Semaphore(settings.llm_concurrency)
@@ -192,12 +193,21 @@ class Gemini:
         if ledger := usage.current():
             ledger.add(model, **counts)
 
+    def _chain(self, strong: bool, route: str | None) -> list[str]:
+        return self._routes.get(route) or self._chains[strong]
+
     async def _generate(
-        self, content: Content, config, strong: bool, op: str, timeout_s: float | None
+        self,
+        content: Content,
+        config,
+        strong: bool,
+        op: str,
+        timeout_s: float | None,
+        route: str | None,
     ):
         async with self._sem:
             model, resp = await self._call(
-                self._chains[strong],
+                self._chain(strong, route),
                 lambda m: self._client.aio.models.generate_content(
                     model=m, contents=content, config=config
                 ),
@@ -217,9 +227,10 @@ class Gemini:
         max_tokens: int | None = None,
         think: bool = False,
         timeout_s: float | None = None,
+        route: str | None = None,
     ) -> str:
         config = self._config(system, temperature, max_tokens, None, think)
-        resp = await self._generate(content, config, strong, "generate", timeout_s)
+        resp = await self._generate(content, config, strong, "generate", timeout_s, route)
         return resp.text or ""
 
     async def generate_structured(
@@ -232,9 +243,10 @@ class Gemini:
         temperature: float = 0.1,
         think: bool = False,
         timeout_s: float | None = None,
+        route: str | None = None,
     ) -> T:
         config = self._config(system, temperature, None, schema, think)
-        resp = await self._generate(content, config, strong, "structured", timeout_s)
+        resp = await self._generate(content, config, strong, "structured", timeout_s, route)
         parsed = resp.parsed
         if isinstance(parsed, schema):
             return parsed
@@ -249,6 +261,7 @@ class Gemini:
         temperature: float = 0.2,
         think: bool = True,
         timeout_s: float | None = None,
+        route: str | None = None,
     ) -> AsyncIterator[str]:
         """Streams the answer. `timeout_s` bounds each attempt up to its first chunk."""
         config = self._config(system, temperature, None, None, think)
@@ -262,7 +275,7 @@ class Gemini:
 
         async with self._sem:
             model, (it, first) = await self._call(
-                self._chains[strong], open_stream, "stream", timeout_s
+                self._chain(strong, route), open_stream, "stream", timeout_s
             )
             meta = None  # the latest counts seen; the final chunk carries the stream's totals
             chunk = first

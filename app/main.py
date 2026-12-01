@@ -3,7 +3,8 @@ from contextlib import asynccontextmanager
 import structlog
 from arq import create_pool
 from arq.connections import RedisSettings
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from prometheus_client import start_http_server
 from redis.asyncio import Redis
@@ -15,6 +16,7 @@ from app.core.logging import configure_logging
 from app.core.middleware import RequestContext
 from app.core.settings import get_settings
 from app.db.session import engine
+from app.llm.client import ModelTimeout
 from app.rag.cache import AnswerCache
 from app.storage import build_storage
 
@@ -50,6 +52,14 @@ app.add_middleware(
     operator_keys=get_settings().api_keys,
     trusted_proxy_hops=get_settings().trusted_proxy_hops,
 )
+
+
+@app.exception_handler(ModelTimeout)
+async def _model_timeout(request: Request, exc: ModelTimeout) -> JSONResponse:
+    """Every model in the chain missed its deadline: a gateway timeout, with a reason to retry."""
+    return JSONResponse({"detail": query.TIMEOUT_DETAIL}, status_code=504)
+
+
 app.include_router(documents.router, prefix="/api/v1")
 app.include_router(query.router, prefix="/api/v1")
 app.include_router(analyses.router, prefix="/api/v1")

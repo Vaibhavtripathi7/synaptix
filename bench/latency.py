@@ -50,11 +50,11 @@ async def _one(question: str, doc: uuid.UUID, rerank_chars: int | None) -> dict:
 
     async with SessionLocal() as session:
         t, b = time.perf_counter(), dict(ledger.by_model)
-        hits, queries, _ = await a.search(
+        found = await a.search(
             session, question, [doc], expand=s.query_expansion, rerank=False, top_n=s.retrieval_k
         )
         mark("expand+search", t, b)
-        row["queries"] = len(queries)
+        hits, row["queries"] = found.hits, len(found.queries)
         t, b = time.perf_counter(), dict(ledger.by_model)
         try:
             hits = await reranker.rerank(question, hits, s.rerank_top_n)

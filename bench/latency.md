@@ -42,3 +42,11 @@ question. Times in seconds. "models" is expand / rerank / answer.
   but a repeat run with unchanged settings agreed on only 5 of 8, so the difference is within
   run-to-run noise (expansion is not deterministic). It would cut rerank tokens about 4x; revisit
   once the eval re-run exists, since only an eval can show the recall cost.
+
+### After: lite first, then flash and flash-preview, with deadlines
+
+| question | expand+search (s) | rerank (s) | first_token (s) | answer (s) | models | calls |
+|---|---|---|---|---|---|---|
+| What is the power factor of an RL circui | 1.8 | 3.1 | 1.2 | 1.3 | gemini-3.5-flash-lite / gemini-3.5-flash-lite / gemini-3.5-flash-lite | 3 |
+| What happens at resonance in a series RL | 2.0 | 3.9 | 0.7 | 1.6 | gemini-3.5-flash-lite / gemini-3.5-flash-lite / gemini-3.5-flash-lite | 3 |
+| How is the phasor diagram of a series RC | 2.0 | 3.0 | 1.0 | 1.1 | gemini-3.5-flash-lite / gemini-3.5-flash-lite / gemini-3.5-flash-lite | 3 |

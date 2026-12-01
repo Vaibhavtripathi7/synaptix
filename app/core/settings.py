@@ -51,14 +51,19 @@ class Settings(BaseSettings):
     google_api_key: SecretStr | None = None
     gcp_project: str | None = None
     gcp_location: str = "us-central1"
-    llm_model: str = "gemini-3.5-flash"  # fast: enrichment, rerank, Q&A
+    # Lite first: on 2026-12-01 it answered every stage in 6-9 s per question while the larger
+    # models returned 503 or hung (bench/latency.md).
+    llm_model: str = "gemini-3.5-flash-lite"  # fast: enrichment, rerank, Q&A
     llm_model_strong: str = "gemini-pro-latest"  # reasoning: analysis agents
     # Tried in order when the primary returns 429/503 (quota, outage). JSON list in env.
-    llm_fallback_models: list[str] = ["gemini-3-flash-preview", "gemini-3.5-flash-lite"]
+    llm_fallback_models: list[str] = ["gemini-3.5-flash", "gemini-3-flash-preview"]
+    # Optional per-stage chains ("expand", "rerank", "answer"); a stage not listed uses the
+    # default chain above. JSON object in env.
+    llm_chains: dict[str, list[str]] = {}
     llm_concurrency: int = 4
     # Hard cap on any model response. A document can ask the model to write forever; this bounds
     # what that costs the user's quota and what lands in the database.
-    llm_max_output_tokens: int = 8192
+    llm_max_output_tokens: int = 16384  # thinking counts against it; 8192 cut study guides off
     # Workers wait out a per-minute rate limit; API processes should not sleep ~30s inside a
     # request, so they set this false and fail over at once.
     llm_wait_on_rate_limit: bool = True
@@ -111,6 +116,13 @@ class Settings(BaseSettings):
 
     # Retrieval
     query_expansion: bool = True  # one extra LLM call: paraphrased queries improve recall
+    # Expansion and reranking are optional, so each gets a total budget across its chain and the
+    # question goes on without it when the budget runs out. The answer is required: its deadline
+    # bounds each attempt up to the first token. Values from bench/latency.md (lite's worst seen:
+    # 3.9, 3.3 and 1.7 s), with room for a slower fallback model.
+    expand_timeout_s: float = 5.0
+    rerank_timeout_s: float = 8.0
+    answer_first_token_timeout_s: float = 8.0
     retrieval_k: int = 40  # fused candidates per question
     rerank_top_n: int = 8  # passages that survive reranking
     context_tokens: int = 6000  # budget for the answer prompt

@@ -6,9 +6,11 @@
 Citations are `[n]` markers that refer to the numbered passages the model was shown; the
 passages are returned alongside the answer so a client can resolve them to page/element."""
 
+import asyncio
+import time
 import uuid
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Literal
 
@@ -55,8 +57,22 @@ _STYLE: dict[Style, str] = {
 }
 
 
+# An optional stage's budget runs this much past its per-attempt deadline, so the attempt's own
+# deadline fires first and marks a hung model cold; otherwise the next stage would wait on it too.
+_GRACE_S = 0.25
+
+
 class _Queries(BaseModel):
     queries: list[str]
+
+
+@dataclass(slots=True)
+class Searched:
+    hits: list[Hit]
+    queries: list[str]  # the question and the variants that were searched
+    candidates: int  # fused candidates before reranking
+    timings: dict[str, float]  # seconds per stage: expand, search, rerank
+    degraded: list[str]  # optional stages skipped because they failed or ran out of time
 
 
 @dataclass(slots=True)
@@ -64,6 +80,8 @@ class Retrieval:
     passages: list[Passage]
     queries: list[str]
     candidates: int
+    timings: dict[str, float] = field(default_factory=dict)
+    degraded: list[str] = field(default_factory=list)
 
 
 class Answerer:
@@ -81,24 +99,22 @@ class Answerer:
         expand: bool,
         rerank: bool,
         top_n: int,
-    ) -> tuple[list[Hit], list[str], int]:
-        """Retrieval only: (top hits, query variants used, fused candidate count)."""
+    ) -> Searched:
+        """Retrieval only. Expansion and reranking are optional: each runs under a total budget
+        across its model chain, and a failure or timeout skips it instead of failing the search."""
+        timings: dict[str, float] = {}
+        degraded: list[str] = []
         queries = [question]
+        clock = time.perf_counter()
         if expand:
             try:
                 titles = await self._titles(session, document_ids)
                 await end_read(session)
-                fence = Fence()  # titles come from PDF metadata: attacker-controlled
-                prompt = (
-                    f"Documents being searched:\n{fence.wrap('; '.join(titles), 'titles')}\n\n"
-                    f"Question: {question}"
-                )
-                extra = await self.llm.generate_structured(
-                    prompt, _Queries, system=_EXPAND_SYSTEM + fence.rule
-                )
-                queries += [q for q in extra.queries[:2] if q and q != question]
+                queries += await self._expand(question, titles)
             except Exception as exc:  # optional: search goes on with the question alone
-                log.warning("query.expansion_failed", error=str(exc))
+                degraded.append("expand")
+                log.warning("query.expansion_failed", error=str(exc) or type(exc).__name__)
+        timings["expand"], clock = time.perf_counter() - clock, time.perf_counter()
         vectors = await self.embedder.embed_queries(queries)
         hits = await hybrid_search(
             session,
@@ -108,14 +124,38 @@ class Answerer:
         )
         candidates = len(hits)
         await end_read(session)
+        timings["search"], clock = time.perf_counter() - clock, time.perf_counter()
         if rerank:
-            hits = await self._reranker.rerank(question, hits, top_n)
-        return hits[:top_n], queries, candidates
+            try:
+                async with asyncio.timeout(self.settings.rerank_timeout_s + _GRACE_S):
+                    hits = await self._reranker.rerank(question, hits, top_n)
+            except Exception as exc:  # optional: keep the fused order
+                degraded.append("rerank")
+                log.warning("query.rerank_failed", error=str(exc) or type(exc).__name__)
+        timings["rerank"] = time.perf_counter() - clock
+        return Searched(hits[:top_n], queries, candidates, timings, degraded)
+
+    async def _expand(self, question: str, titles: list[str]) -> list[str]:
+        fence = Fence()  # titles come from PDF metadata: attacker-controlled
+        prompt = (
+            f"Documents being searched:\n{fence.wrap('; '.join(titles), 'titles')}\n\n"
+            f"Question: {question}"
+        )
+        budget = self.settings.expand_timeout_s
+        async with asyncio.timeout(budget + _GRACE_S):
+            extra = await self.llm.generate_structured(
+                prompt,
+                _Queries,
+                system=_EXPAND_SYSTEM + fence.rule,
+                route="expand",
+                timeout_s=budget,
+            )
+        return [q for q in extra.queries[:2] if q and q != question]
 
     async def retrieve(
         self, session: AsyncSession, question: str, document_ids: list[uuid.UUID]
     ) -> Retrieval:
-        hits, queries, candidates = await self.search(
+        found = await self.search(
             session,
             question,
             document_ids,
@@ -123,7 +163,8 @@ class Answerer:
             rerank=True,
             top_n=self.settings.rerank_top_n,
         )
-        return Retrieval(build_context(hits, self.settings.context_tokens), queries, candidates)
+        passages = build_context(found.hits, self.settings.context_tokens)
+        return Retrieval(passages, found.queries, found.candidates, found.timings, found.degraded)
 
     @staticmethod
     async def _titles(session: AsyncSession, document_ids: list[uuid.UUID]) -> list[str]:
@@ -136,7 +177,13 @@ class Answerer:
         fence = Fence()
         prompt = f"Passages:\n\n{render(passages, fence)}\n\nQuestion: {question}"
         system = _ANSWER_SYSTEM + _STYLE[style] + fence.rule
-        async for token in self.llm.stream(prompt, system=system):
+        stream = self.llm.stream(
+            prompt,
+            system=system,
+            route="answer",
+            timeout_s=self.settings.answer_first_token_timeout_s,
+        )
+        async for token in stream:
             yield token
 
     async def answer(

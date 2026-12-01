@@ -1,6 +1,7 @@
 import asyncio
 import json
 import re
+import time
 import uuid
 from collections.abc import AsyncIterator
 
@@ -23,6 +24,7 @@ from app.api.documents import owned_document
 from app.core import usage
 from app.db.models import Chunk, DocStatus, Document, Element, ElementKind
 from app.db.session import end_read
+from app.llm.client import ModelTimeout
 from app.rag.answer import Style
 from app.rag.cache import cache_key
 from app.rag.graph import build_graph
@@ -66,6 +68,9 @@ class QueryResponse(BaseModel):
     candidates: int
     usage: dict  # tokens this answer consumed, across expansion, reranking and generation
     cached: bool = False  # served from the answer cache: no model was called
+    # Seconds: expand, search, rerank, first_token (from the answer call), total (the request).
+    timings: dict[str, float] = {}
+    degraded: list[str] = []  # optional stages skipped: "expand", "rerank"
 
 
 async def _searchable(
@@ -118,7 +123,8 @@ async def query(
     session: SessionDep,
 ):
     """Answer a question with citations. With `stream: true` the response is Server-Sent
-    Events: one `passages` event, then `token` events, then `done`."""
+    Events: one `passages` event, then `token` events, then `done` (or `error`)."""
+    started = time.perf_counter()
 
     def key_for(version: str) -> str:
         return cache_key(
@@ -129,7 +135,7 @@ async def query(
     # neither a hit nor a coalesced answer takes one of the replica's model slots.
     version = await cache.version(workspace)
     if version and (cached := await cache.get(key_for(version))) is not None:
-        return _serve_cached(cached, body.stream)  # no database read at all
+        return _serve_cached(cached, body.stream, started)  # no database read at all
 
     document_ids = await _searchable(session, workspace, body.document_ids)
     if not document_ids:
@@ -145,7 +151,7 @@ async def query(
         except TimeoutError:
             cached = None  # the leader is stuck; compute independently
     if cached is not None:
-        return _serve_cached(cached, body.stream)
+        return _serve_cached(cached, body.stream, started)
 
     try:
         ticket = admission.enter()
@@ -165,11 +171,22 @@ async def query(
             "queries": retrieval.queries,
             "candidates": retrieval.candidates,
         }
+        timings = dict(retrieval.timings)
         if not body.stream:
-            answer = await answerer.answer(body.question, retrieval.passages, body.style)
-            payload["answer"] = _only_valid_citations(answer, passages)
+            asked, tokens = time.perf_counter(), []
+            async for token in answerer.stream(body.question, retrieval.passages, body.style):
+                timings.setdefault("first_token", time.perf_counter() - asked)
+                tokens.append(token)
+            timings.setdefault("first_token", time.perf_counter() - asked)
+            payload["answer"] = _only_valid_citations("".join(tokens), passages)
             await cache.put(key, payload)
-            return QueryResponse(**payload, usage=usage.current().as_dict())
+            timings["total"] = time.perf_counter() - started
+            return QueryResponse(
+                **payload,
+                usage=usage.current().as_dict(),
+                timings=_rounded(timings),
+                degraded=retrieval.degraded,
+            )
         streaming = True
     except BaseException:
         cache.abandon(key)
@@ -186,15 +203,26 @@ async def query(
         tokens: list[str] = []
         try:
             yield _sse("passages", payload["passages"])
-            async for token in answerer.stream(body.question, retrieval.passages, body.style):
-                tokens.append(token)
-                yield _sse("token", token)
+            asked = time.perf_counter()
+            try:
+                async for token in answerer.stream(body.question, retrieval.passages, body.style):
+                    timings.setdefault("first_token", time.perf_counter() - asked)
+                    tokens.append(token)
+                    yield _sse("token", token)
+            except ModelTimeout:
+                # Headers went out with the passages, so the failure travels as an event.
+                cache.abandon(key)
+                yield _sse("error", {"detail": TIMEOUT_DETAIL})
+                return
+            timings.setdefault("first_token", time.perf_counter() - asked)
             answer = _only_valid_citations("".join(tokens), passages)
             await cache.put(key, payload | {"answer": answer})
+            timings["total"] = time.perf_counter() - started
             done = {"queries": retrieval.queries, "candidates": retrieval.candidates}
             # Tokens are already on the wire, so a streamed answer cannot be rewritten; the final
             # event names the citations that are real, and the cached copy is the cleaned one.
             done |= {"citations": _cited(answer), "usage": usage.current().as_dict()}
+            done |= {"timings": _rounded(timings), "degraded": retrieval.degraded}
             yield _sse("done", done)
         except BaseException:
             cache.abandon(key)  # includes a client leaving mid-stream: never cache half an answer
@@ -217,16 +245,24 @@ async def query(
     )
 
 
-def _serve_cached(cached: dict, stream: bool):
+TIMEOUT_DETAIL = "the model didn't answer in time; try again"
+
+
+def _rounded(timings: dict[str, float]) -> dict[str, float]:
+    return {k: round(v, 3) for k, v in timings.items()}
+
+
+def _serve_cached(cached: dict, stream: bool, started: float):
     zero = usage.current().as_dict()
+    timings = {"total": round(time.perf_counter() - started, 3)}
     if not stream:
-        return QueryResponse(**cached, usage=zero, cached=True)
+        return QueryResponse(**cached, usage=zero, cached=True, timings=timings)
 
     async def events() -> AsyncIterator[str]:
         yield _sse("passages", cached["passages"])
         yield _sse("token", cached["answer"])
         done = {"queries": cached["queries"], "candidates": cached["candidates"]}
-        yield _sse("done", done | {"usage": zero, "cached": True})
+        yield _sse("done", done | {"usage": zero, "cached": True, "timings": timings})
 
     return StreamingResponse(
         events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
