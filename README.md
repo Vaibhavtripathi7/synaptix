@@ -12,6 +12,11 @@ on one small VM since December 2026. Visitors bring their own free Gemini key, o
 link with a few free questions. Stage-by-stage timings, on a laptop and on the server, are in
 [`bench/latency.md`](bench/latency.md).
 
+![A question about a paper is answered from the cache, its citation opens the highlighted passage, then a new question streams in about 6 seconds](docs/demo.gif)
+
+*Recorded on the live site: a suggested question comes back from the cache, a citation opens its
+page with the passage highlighted, and a new question streams with its stage timings.*
+
 ## Architecture
 
 ![Architecture: the browser talks to FastAPI through Caddy; FastAPI uses Postgres with pgvector, a queue Redis, a cache Redis and blob storage, and calls Gemini; an arq worker ingests documents; Prometheus and Grafana watch both](docs/architecture.png)
