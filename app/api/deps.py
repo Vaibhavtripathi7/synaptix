@@ -49,7 +49,7 @@ def _gemini_key(x_gemini_key: Annotated[str | None, Header()] = None) -> SecretS
     return SecretStr(key)
 
 
-PASS_EXPIRED = "this demo link has expired or was revoked; add your own Gemini key to continue"
+PASS_EXPIRED = "this link has expired; add your own Gemini key to continue"
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,6 +1,6 @@
-"""What a invite link costs, and the daily backstop across all passes.
+"""What an invite link costs, and the daily backstop across all links.
 
-A request paid with the demo key is charged to its pass before any model call and refunded if
+A request paid with the demo key is charged to its link before any model call and refunded if
 the model fails. On top of the per-pass allowances, a day's demo-key spending across every pass
 is capped in units (a question is 1, an upload 3), counted per Pacific day because that is when
 Google's free tier resets, so passes together can't exhaust the key."""
@@ -19,9 +19,11 @@ from app.db.session import SessionLocal
 
 router = APIRouter(tags=["demo"])
 
-NO_QUESTIONS = "your demo pass has no questions left; add your own Gemini key to keep going"
-NO_UPLOADS = "your demo pass has no uploads left; add your own Gemini key to upload more"
-BUDGET_USED = "today's demo budget is used; it resets at 13:30 IST, or add your own Gemini key"
+NO_QUESTIONS = "this link has no free questions left; add your own Gemini key to keep going"
+NO_UPLOADS = "this link has no free uploads left; add your own Gemini key to upload more"
+BUDGET_USED = (
+    "today's free questions are used up; they reset at 13:30 IST, or add your own Gemini key"
+)
 OWN_QUOTA = "your Gemini key has reached its quota; try again later or use another key"
 _UPLOAD_UNITS = 3
 _PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -84,7 +86,7 @@ def quota_error(exc: BaseException, caller) -> HTTPException | None:
 async def pass_status(caller: CallerDep, session: SessionDep) -> dict:
     """What the caller's pass has left. 404 without a pass; an expired one is a 403 earlier."""
     if caller.pass_hash is None:
-        raise HTTPException(404, "no demo pass on this request")
+        raise HTTPException(404, "no invite link on this request")
     p = await passes.valid_pass(session, caller.pass_hash)
     return {
         "label": p.label,

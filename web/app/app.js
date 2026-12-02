@@ -28,7 +28,7 @@ function workspaceToken() {
   return t;
 }
 
-// A invite link arrives once in the link (?pass=...). It moves into this browser's storage and
+// An invite code arrives once in the link (?pass=...). It moves into this browser's storage and
 // out of the address bar at once, so it doesn't end up in screenshots, history or a shared URL.
 {
   const url = new URL(location.href);
@@ -52,14 +52,14 @@ async function call(path, opts = {}) {
   const r = await fetch(API + path, { ...opts, headers: headers(opts.headers) });
   if (r.status === 403 || r.status === 429) {
     const detail = await r.clone().json().then((d) => String(d.detail || "")).catch(() => "");
-    if (/expired or was revoked/.test(detail)) {
+    if (/link has expired/.test(detail)) {
       store.set("pass", "");  // a dead pass would refuse every later request too
       showPass(null);
       banner(detail);
       openSettings("Paste your own Gemini key to keep using Synaptix.");
       return call(path, opts);
     }
-    if (/demo pass|demo budget/.test(detail)) { banner(detail); openSettings(""); }
+    if (/free questions|free uploads/.test(detail)) { banner(detail); openSettings(""); }
   }
   if (r.status === 401 || r.status === 400) {
     const detail = await r.clone().json().then((d) => String(d.detail || "")).catch(() => "");
@@ -509,7 +509,7 @@ function showPass(p) {
   chip.hidden = !p;
   if (!p) return;
   const days = Math.max(0, Math.ceil((new Date(p.expires_at) - Date.now()) / 86400000));
-  chip.textContent = `Invite link: ${p.questions_left} questions left, valid ${days} more day${days === 1 ? "" : "s"}`;
+  chip.textContent = `${p.questions_left} free question${p.questions_left === 1 ? "" : "s"} left, link valid ${days} more day${days === 1 ? "" : "s"}`;
 }
 async function refreshPass() {
   if (!store.get("pass")) return showPass(null);

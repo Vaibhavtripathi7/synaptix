@@ -118,9 +118,7 @@ async def upload(
     if pages > settings.max_pages:
         raise HTTPException(413, f"{pages} pages; the limit is {settings.max_pages}")
     if caller.on_demo_key and pages > caller.upload_pages:
-        raise HTTPException(
-            413, f"{pages} pages; a demo pass uploads up to {caller.upload_pages} pages"
-        )
+        raise HTTPException(413, f"{pages} pages; a link uploads up to {caller.upload_pages} pages")
 
     digest = hashlib.sha256(data).hexdigest()
     doc = await session.scalar(

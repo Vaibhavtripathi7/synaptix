@@ -1,4 +1,4 @@
-"""Invite links end to end: who pays for a request, and what a pass may read.
+"""Invite links end to end: who pays for a request, and what a link may read.
 
 The rules: a caller's own key always pays and charges no pass. Without one, a valid pass pays
 with the demo key and is charged. The demo key is never used without a pass. A pass can read
@@ -186,7 +186,7 @@ async def test_a_pass_with_no_questions_left_is_told_so(demo):
     async with demo.client(**demo.visitor) as c:
         r = await c.post("/api/v1/query", json=QUESTION)
     assert r.status_code == 403
-    assert "no questions left" in r.json()["detail"]
+    assert "no free questions left" in r.json()["detail"]
 
 
 async def test_a_failed_answer_is_refunded(demo, fake_gemini):
@@ -203,7 +203,7 @@ async def test_an_exhausted_demo_key_is_explained_and_refunded(demo, fake_gemini
     async with demo.client(**demo.visitor) as c:
         r = await c.post("/api/v1/query", json=QUESTION)
     assert r.status_code == 429, r.text
-    assert "resets at 13:30 IST" in r.json()["detail"]
+    assert "reset at 13:30 IST" in r.json()["detail"]
     assert await _used(demo.code) == (0, 0)
 
 
@@ -213,7 +213,7 @@ async def test_the_daily_backstop_stops_demo_spending(demo, monkeypatch):
         assert (await c.post("/api/v1/query", json=QUESTION)).status_code == 200
         second = await c.post("/api/v1/query", json={"question": "Who reported the costs?"})
         assert second.status_code == 429
-        assert "today's demo budget is used" in second.json()["detail"]
+        assert "today's free questions are used up" in second.json()["detail"]
     assert await _used(demo.code) == (1, 0)
     async with demo.client(**demo.visitor, **{"x-gemini-key": KEY}) as c:
         r = await c.post("/api/v1/query", json={"question": "Who reported the costs?"})

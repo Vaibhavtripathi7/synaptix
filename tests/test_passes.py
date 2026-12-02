@@ -135,7 +135,7 @@ async def test_sample_marks_a_document_and_can_fix_its_title(db, capsys):
                 "sample",
                 str(doc_id),
                 "--source",
-                "notes",
+                "lecture notes",
                 "--licence",
                 "CC BY 4.0",
                 "--question",
@@ -150,7 +150,7 @@ async def test_sample_marks_a_document_and_can_fix_its_title(db, capsys):
             doc = await s.get(Document, doc_id)
         assert doc.title == "Unit 2: AC circuits"
         assert doc.meta["sample"] == {
-            "source": "notes",
+            "source": "lecture notes",
             "licence": "CC BY 4.0",
             "questions": ["What is Q?", "Why?"],
         }

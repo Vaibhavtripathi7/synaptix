@@ -28,7 +28,7 @@ from app.db.session import SessionLocal
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m app.admin")
     sub = p.add_subparsers(dest="command", required=True)
-    c = sub.add_parser("create", help="make a invite link and print its link")
+    c = sub.add_parser("create", help="make an invite link")
     c.add_argument("label")
     c.add_argument("--questions", type=int, default=15)
     c.add_argument("--uploads", type=int, default=1)

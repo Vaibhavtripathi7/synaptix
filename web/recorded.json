@@ -1,7 +1,7 @@
 [
  {
   "document": "Unit 2: Single-Phase AC Circuits (handwritten notes)",
-  "source": "Lecture notes handwritten by Vaibhav Tripathi at DTU, transcribed by the vision model",
+  "source": "Handwritten lecture notes, transcribed by the vision model",
   "licence": "Shared by the author",
   "question": "What is the power factor of an RL circuit and how is it calculated?",
   "answer": "Based on the provided passages, the power factor of an RL circuit is lagging [1][4]. It can be calculated using the following formulas:\n\n* In terms of active power ($P$) and apparent power ($S$):\n  $$\\text{power factor} = \\frac{\\text{Active Power}}{\\text{Apparent Power}} = \\frac{P}{S} = \\cos\\theta$$ [1]\n\n* In terms of resistance ($R$) and impedance ($Z$):\n  $$\\cos\\theta = \\frac{R}{Z}$$ [1]\n\n* In terms of voltages ($V_R$ and $V$):\n  $$\\cos\\theta = \\frac{V_R}{V}$$ [1]",
@@ -22,7 +22,7 @@
    }
   ],
   "recorded": "2026-12-02",
-  "label": "My handwritten notes"
+  "label": "Handwritten notes"
  },
  {
   "document": "Modeling and Optimization Algorithms in Ship Weather Routing",

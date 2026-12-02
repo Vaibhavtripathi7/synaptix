@@ -8,8 +8,8 @@ cover every chunk of a document, comparisons retrieve the same facets from both 
 point in either links back to the passages it rests on.
 
 Live at <https://synaptix-vaibhav.indiasouthcentral.cloudapp.azure.com> (the app is at `/app/`),
-on one small VM since December 2026. Visitors bring their own free Gemini key; invited visitors
-get a invite link instead. Stage-by-stage timings, on a laptop and on the server, are in
+on one small VM since December 2026. Visitors bring their own free Gemini key, or use an invite
+link with a few free questions. Stage-by-stage timings, on a laptop and on the server, are in
 [`bench/latency.md`](bench/latency.md).
 
 ## Architecture
