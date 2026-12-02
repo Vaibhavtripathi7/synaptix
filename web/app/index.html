@@ -12,12 +12,13 @@
 </head>
 <body>
   <aside class="library">
-    <h1><a href="/" class="home">Synaptix</a></h1>
+    <h1><a href="/" class="home"><img src="/favicon.svg" alt="" width="22" height="22">Synaptix</a></h1>
     <p id="pass-chip" class="pass" hidden></p>
     <label class="upload">
       <input type="file" id="file" accept="application/pdf" hidden>
       <span>Upload a PDF</span>
     </label>
+    <h2 class="label">Library</h2>
     <ul id="documents" class="documents"></ul>
     <details class="settings" id="settings">
       <summary>Keys</summary>
@@ -33,14 +34,15 @@
       <span class="row"><button id="copy-workspace">Copy</button><button id="use-workspace">Open this workspace</button></span>
       <p class="fine">This key is your library. Anyone who has it can read your documents; keep it private.</p>
     </details>
-    <p class="hint">Answers cite the page they came from. Click a citation to see it.</p>
   </aside>
 
   <main class="workbench">
     <p id="banner" class="banner" role="status" hidden></p>
     <header class="workbench-head">
-      <h2 id="doc-title">No document selected</h2>
-      <p id="doc-source" class="source" hidden></p>
+      <div class="title">
+        <h2 id="doc-title">No document selected</h2>
+        <p id="doc-source" class="source" hidden></p>
+      </div>
       <nav class="tabs" id="tabs">
         <button data-tab="ask" class="active">Ask</button>
         <button data-tab="summary">Summary</button>

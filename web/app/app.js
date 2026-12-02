@@ -1,4 +1,5 @@
 import * as pdfjs from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";
+import { cleanPassage, pinCitations } from "/text.mjs";
 pdfjs.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
 
 const API = "/api/v1";
@@ -230,20 +231,20 @@ async function ask(question, style) {
   refreshPass();
 }
 
-// What the backend did for this answer, in the order it did it.
+// What the backend did for this answer, in the order it did it, drawn to scale.
 const SKIPPED = { expand: "Query rewriting", rerank: "Reranking" };
+const STAGES = [["expand", "rewrite"], ["search", "search"], ["rerank", "rerank"], ["first_token", "first word"]];
 function pipeline(done) {
   const t = done.timings || {};
   const s = (x) => `${x < 10 ? x.toFixed(1) : Math.round(x)} s`;
-  if (done.cached) return `Answered from the cache in ${s(t.total ?? 0)}. No model was called.`;
-  const steps = [
-    t.expand != null && `rewrote the question ${s(t.expand)}`,
-    t.search != null && `searched ${done.candidates} passages ${s(t.search)}`,
-    t.rerank != null && `reranked ${s(t.rerank)}`,
-    t.first_token != null && `first word ${s(t.first_token)}`,
-  ].filter(Boolean);
-  const skipped = (done.degraded || []).map((d) => `${SKIPPED[d] || d} was skipped: the model was slow.`);
-  return [`Total ${s(t.total ?? 0)}: ${steps.join(", ")}.`, ...skipped].join(" ");
+  if (done.cached) return `<p class="timing">From the cache in ${s(t.total ?? 0)}. No model was called.</p>`;
+  const parts = STAGES.filter(([k]) => t[k] != null).map(([k, label]) => [k, label, t[k]]);
+  const rest = Math.max(0, (t.total ?? 0) - parts.reduce((a, [, , v]) => a + v, 0));
+  const bar = parts.map(([k, label, v]) => `<span class="seg ${k}" style="flex-grow:${v}" title="${label} ${s(v)}"></span>`).join("")
+    + `<span class="seg rest" style="flex-grow:${rest}" title="writing ${s(rest)}"></span>`;
+  const legend = parts.map(([k, label, v]) => `<span><i class="${k}"></i>${label} ${s(v)}</span>`).join("");
+  const skipped = (done.degraded || []).map((d) => `<p class="skipped">${SKIPPED[d] || d} was skipped: the model was slow.</p>`).join("");
+  return `<div class="bar" aria-hidden="true">${bar}</div><p class="timing"><strong>${s(t.total ?? 0)}</strong>${legend}</p>${skipped}`;
 }
 
 async function* sse(response) {
@@ -275,6 +276,7 @@ function renderAnswer(el, markdown, passages, meta) {
     withCites(renderMarkdown(markdown), passages) +
     (figures ? `<div class="figures">${figures}</div>` : "") +
     (meta ? `<div class="meta">${meta}</div>` : "");
+  pinCitations(el);
   hydrateImages(el);
 }
 
@@ -299,7 +301,7 @@ async function reveal(p, btn) {
   btn?.classList.add("active");
   const path = p.heading_path?.[0] === p.title ? p.heading_path.slice(1) : p.heading_path || [];
   const where = [p.title, path.join(" › "), p.page_start === p.page_end ? `p. ${p.page_start}` : `pp. ${p.page_start}–${p.page_end}`].filter(Boolean).join(" — ");
-  $("passage").innerHTML = `<div class="where">${esc(where)}</div>${renderMarkdown(p.text || "")}`;
+  $("passage").innerHTML = `<div class="where">${esc(where)}</div>${renderMarkdown(cleanPassage(p.text || ""))}`;
   if (p.document_id !== state.doc?.id) {
     const d = state.docs.find((x) => x.id === p.document_id);
     if (d) await select(d);
@@ -316,7 +318,7 @@ async function showPage(n) {
   n = Math.max(1, Math.min(n, state.pdf.numPages));
   state.page = n;
   const page = await state.pdf.getPage(n);
-  const paneWidth = $("stage").parentElement.clientWidth - 32;
+  const paneWidth = $("stage").parentElement.clientWidth - 44;  // the pane's padding, and a margin
   const scale = Math.min(1.6, paneWidth / page.getViewport({ scale: 1 }).width);
   const viewport = page.getViewport({ scale });
   const canvas = $("canvas");
