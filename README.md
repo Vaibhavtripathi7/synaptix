@@ -14,12 +14,7 @@ link with a few free questions. Stage-by-stage timings, on a laptop and on the s
 
 ## Architecture
 
-```
-browser (web/)  -->  FastAPI (app/api)  -->  Postgres 17 + pgvector  <--  arq worker (app/workers)
-   | pdf.js page      | documents, query, analyses        ^                   |- ingest: parse -> OCR/enrich -> chunk -> embed
-   | + highlights     | SSE answers, graph, summary       |                   `- analyze: outline -> practice questions
-   +------------------+-- bearer-key auth, request ids, access log, /healthz /readyz
-```
+![Architecture: the browser talks to FastAPI through Caddy; FastAPI uses Postgres with pgvector, a queue Redis, a cache Redis and blob storage, and calls Gemini; an arq worker ingests documents; Prometheus and Grafana watch both](docs/architecture.png)
 
 | Layer | Choice | Why |
 |---|---|---|
