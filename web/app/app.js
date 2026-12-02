@@ -4,7 +4,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pd
 
 const API = "/api/v1";
 const $ = (id) => document.getElementById(id);
-const state = { docs: [], doc: null, pdf: null, page: 1, passages: {}, marksFor: null };
+const state = { docs: [], doc: null, pdf: null, page: 1, passages: {}, marksFor: null, loading: 0 };
 
 const STATE_WORDS = {
   queued: "Queued", parsing: "Reading pages", enriching: "Describing figures and tables",
@@ -179,7 +179,11 @@ async function select(doc) {
   $("graph-stats").textContent = "";
   $("marks").replaceChildren();
   $("passage").replaceChildren();
-  state.pdf = await pdfjs.getDocument({ url: `${API}/documents/${doc.id}/file`, httpHeaders: headers() }).promise;
+  // A large PDF can finish loading after a newer selection; only the latest selection may show.
+  const load = ++state.loading;
+  const pdf = await pdfjs.getDocument({ url: `${API}/documents/${doc.id}/file`, httpHeaders: headers() }).promise;
+  if (load !== state.loading) return pdf.destroy();
+  state.pdf = pdf;
   showPage(1);
 }
 
