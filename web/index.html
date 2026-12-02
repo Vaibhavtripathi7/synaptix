@@ -13,8 +13,9 @@
 </head>
 <body>
   <header class="bar wrap">
-    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="26" height="26">Synaptix</a>
+    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28">Synaptix</a>
     <nav>
+      <a href="#try">Try it</a>
       <a href="#how">How it works</a>
       <a href="#engineering">Engineering</a>
       <a href="https://github.com/Vaibhavtripathi7/synaptix">GitHub</a>
@@ -24,58 +25,58 @@
 
   <main>
     <section class="hero wrap">
-      <div class="pitch">
-        <h1>Ask your notes. See the page the answer came from.</h1>
-        <p class="sub">Upload lecture slides, papers or handwritten notes and ask anything. Answers
-          cite their sources: click a number and the page opens, with the passage marked on typed
-          pages.</p>
-        <div class="actions">
-          <a class="button big" href="/app/">Open the app</a>
-          <a class="button ghost big" href="#try">See an answer first</a>
-        </div>
-        <p class="note">Invited? Your email has a link with 15 free questions. Everyone else can use
-          a free Gemini key from <a href="https://aistudio.google.com/apikey">Google AI Studio</a>.</p>
-      </div>
-      <figure class="shot">
-        <img src="media/app.webp" width="1440" height="900"
-          alt="The Synaptix app: a cited answer about the isochrone method, and the source page with the cited passage highlighted in yellow">
-      </figure>
-    </section>
-
-    <section class="try band" id="try">
-      <div class="wrap">
-        <div class="section-head">
-          <h2>Try a recorded answer</h2>
-          <p>Real answers from the live site. Click a number to see its page.</p>
-        </div>
-        <div class="specimen">
-          <div class="tabs" role="tablist" id="specimen-tabs"></div>
-          <div class="sheet">
-            <div class="reply">
-              <p class="question" id="specimen-question"></p>
-              <div class="answer" id="specimen-answer">
-                <noscript><p>The recorded answers need JavaScript. The app itself is at /app/.</p></noscript>
-              </div>
-            </div>
-            <div class="source">
-              <div class="source-head">
-                <p id="specimen-where"></p>
-                <button type="button" class="link" id="open-page">Full page</button>
-              </div>
-              <div class="page"><img id="specimen-page" alt="" width="980" height="900"></div>
-            </div>
+      <div class="hero-panel">
+        <div class="pitch">
+          <h1>Ask your notes. See the page the answer came from.</h1>
+          <p class="sub">Upload lecture slides, papers or handwritten notes and ask anything. Answers
+            cite their sources: click a number and the page opens, with the passage marked on typed
+            pages.</p>
+          <div class="actions">
+            <a class="button big" href="/app/">Open the app</a>
+            <a class="button soft big" href="#try">See an answer first</a>
           </div>
-          <p class="caption" id="specimen-caption"></p>
+          <p class="note">Invited? Your email has a link with 15 free questions. Everyone else can use
+            a free Gemini key from <a href="https://aistudio.google.com/apikey">Google AI Studio</a>.</p>
         </div>
+        <figure class="shot">
+          <img src="media/app.webp" width="1440" height="900"
+            alt="The Synaptix app on the live site: a cited answer about isochrone loops, answered in 5.4 seconds, beside the source page with the cited passage highlighted in yellow">
+          <figcaption>A fresh question on the live site: answered in 5.4 seconds, cited, with the passage
+            highlighted on page 6.</figcaption>
+        </figure>
       </div>
     </section>
 
-    <section class="how dark" id="how">
-      <div class="wrap">
+    <section class="try wrap" id="try">
+      <div class="section-head">
+        <h2>Try a recorded answer</h2>
+        <p>Real answers from the live site, no key needed. Click a number to see its page.</p>
+      </div>
+      <div class="switch" role="tablist" id="specimen-tabs"></div>
+      <div class="sheet card">
+        <div class="reply">
+          <p class="question" id="specimen-question"></p>
+          <div class="answer" id="specimen-answer">
+            <noscript><p>The recorded answers need JavaScript. The app itself is at /app/.</p></noscript>
+          </div>
+        </div>
+        <div class="source">
+          <div class="source-head">
+            <p id="specimen-where"></p>
+            <button type="button" class="link" id="open-page">Full page</button>
+          </div>
+          <div class="page"><img id="specimen-page" alt="" width="980" height="900"></div>
+        </div>
+      </div>
+      <p class="caption" id="specimen-caption"></p>
+    </section>
+
+    <section class="how wrap" id="how">
+      <div class="deep">
         <div class="section-head">
           <h2>What happens when you ask</h2>
-          <p>A real question on the live server, drawn to scale: 5.5 seconds from question to
-            complete answer.</p>
+          <p>A real question on the live server, drawn to scale: 5.5 seconds from question to complete
+            answer.</p>
         </div>
         <div class="timeline" role="img" aria-label="Rewrite 1.1 seconds, search 0.5, rerank 2.5, first word 0.9, rest of the answer 0.5">
           <span style="flex-grow:1.139"></span><span style="flex-grow:0.467"></span><span style="flex-grow:2.462"></span><span style="flex-grow:0.932"></span><span style="flex-grow:0.488"></span>
@@ -83,7 +84,7 @@
         <ol class="stages">
           <li><span class="t">1.1 s</span><h3>Rewrite</h3><p>Two more phrasings of the question, in the documents' words.</p></li>
           <li><span class="t">0.5 s</span><h3>Search</h3><p>Meaning (pgvector) and keywords (Postgres full-text), fused into 40 candidates.</p></li>
-          <li><span class="t">2.5 s</span><h3>Rerank</h3><p>The model grades all 40 and keeps the best 8.</p></li>
+          <li class="slowest"><span class="t">2.5 s</span><h3>Rerank</h3><p>The model grades all 40 and keeps the best 8.</p></li>
           <li><span class="t">0.9 s</span><h3>Answer</h3><p>Streams with numbered citations; any it wasn't shown are removed.</p></li>
           <li><span class="t">1 ms</span><h3>Remember</h3><p>Cached until the library changes. Uncited answers aren't kept.</p></li>
         </ol>
@@ -98,7 +99,7 @@
         <p>No accounts, anyone's PDF, a free-tier model. Each of those shaped the backend.</p>
       </div>
       <div class="themes">
-        <article>
+        <article class="card">
           <h3>Visitors can't see each other</h3>
           <ul>
             <li>A 256-bit browser token is the library; only its hash is stored.</li>
@@ -106,19 +107,19 @@
             <li>Gemini keys travel with each request and are never saved to the database.</li>
             <li>Invite links are charged atomically and refunded on failure.</li>
           </ul>
-          <p class="files"><a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/app/api/deps.py">deps.py</a><a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/app/passes.py">passes.py</a></p>
+          <p class="proof">Proved by <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_workspaces.py">test_workspaces.py</a> and <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_demo_access.py">test_demo_access.py</a></p>
         </article>
-        <article>
+        <article class="card">
           <h3>A slow model can't stall it</h3>
           <ul>
             <li>Deadlines on every call; a model that hangs is tried last.</li>
+            <li>An overloaded model gets one quick retry before failing over.</li>
             <li>Rate limits in one Redis Lua script, shared by every replica.</li>
             <li>Identical questions share one model call.</li>
-            <li>Prometheus, Grafana and nine tested alert rules.</li>
           </ul>
-          <p class="files"><a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/app/llm/client.py">client.py</a><a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/app/core/limits.py">limits.py</a></p>
+          <p class="proof">Proved by <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_deadlines.py">test_deadlines.py</a>, against a fake Gemini API that can hang</p>
         </article>
-        <article>
+        <article class="card">
           <h3>A hostile PDF stays harmless</h3>
           <ul>
             <li>Parsed in a child process with memory and CPU limits.</li>
@@ -126,37 +127,40 @@
             <li>Model output is sanitised, under a strict Content-Security-Policy.</li>
             <li>Scanned pages are read by a vision model, six per request.</li>
           </ul>
-          <p class="files"><a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/app/ingest/sandbox.py">sandbox.py</a><a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/app/llm/untrusted.py">untrusted.py</a></p>
+          <p class="proof">Proved by <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_sandbox.py">test_sandbox.py</a> and the injection tests in <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_e2e.py">test_e2e.py</a></p>
         </article>
       </div>
     </section>
 
-    <section class="numbers band">
-      <div class="wrap">
-        <div class="section-head">
-          <h2>Measured</h2>
-        </div>
-        <dl class="figures">
-          <div><dt>5.5 s</dt><dd>A new question, start to finish, on the live server</dd></div>
-          <div><dt>0.2 s</dt><dd>A repeated question, served from the cache</dd></div>
-          <div><dt>64 s</dt><dd>33 handwritten pages, read and indexed</dd></div>
-          <div><dt>+68%</dt><dd>Database reads per second after profiling, on a laptop</dd></div>
-        </dl>
-        <p class="fineprint">The server is a 2-vCPU, 4 GiB Azure VM in India. Before the deadlines, one
-          question took six minutes on a laptop. Laptop throughput numbers compare each change with its
-          parent commit, as the median of three runs. 164 tests.
-          <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/bench/latency.md">bench/latency.md</a></p>
+    <section class="numbers wrap">
+      <div class="section-head">
+        <h2>Measured</h2>
+        <p>On the live server, a 2-vCPU, 4 GiB Azure VM in India, unless it says laptop.</p>
       </div>
+      <dl class="figures">
+        <div class="card"><dt>5.5 s</dt><dd>A new question, start to finish</dd></div>
+        <div class="card"><dt>0.2 s</dt><dd>A repeated question, from the cache</dd></div>
+        <div class="card"><dt>64 s</dt><dd>33 handwritten pages, read and indexed</dd></div>
+        <div class="card"><dt>+68%</dt><dd>Database reads per second after profiling, on a laptop</dd></div>
+      </dl>
+      <p class="fineprint">Before the deadlines, one question took six minutes on a laptop. Laptop
+        throughput compares each change with its parent commit, as the median of three runs. 164 tests.
+        <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/bench/latency.md">bench/latency.md</a></p>
     </section>
 
     <section class="closing wrap">
-      <div>
-        <h2>Who built it</h2>
-        <!-- STORY: his words, 4-6 lines. Replace this paragraph and retitle the section. -->
-        <p>Vaibhav Tripathi, a final-year student at Delhi Technological University, built Synaptix
-          for his own lecture notes and papers. The handwritten notes above are his.</p>
-      </div>
-      <div>
+      <article class="card about">
+        <div class="monogram" aria-hidden="true">VT</div>
+        <div>
+          <h2>Who built it</h2>
+          <!-- STORY: his words, 4-6 lines. Replace this paragraph and retitle the section. -->
+          <p>Vaibhav Tripathi, a final-year student at Delhi Technological University, built Synaptix
+            for his own lecture notes and papers. The handwritten notes above are his.</p>
+          <p class="contact"><a href="mailto:vaibhavtripathi2020@gmail.com">vaibhavtripathi2020@gmail.com</a>
+            <a href="https://github.com/Vaibhavtripathi7">github.com/Vaibhavtripathi7</a></p>
+        </div>
+      </article>
+      <article class="card">
         <h2>Not done yet</h2>
         <ul>
           <li>The demo runs on Gemini's free tier, with a daily budget.</li>
@@ -164,7 +168,7 @@
           <li>The retrieval evaluation is being redone, so there are no quality scores here yet.</li>
           <li>One small server, with nothing to fail over to.</li>
         </ul>
-      </div>
+      </article>
     </section>
   </main>
 
@@ -173,7 +177,7 @@
     <nav>
       <a href="/app/">Open the app</a>
       <a href="https://github.com/Vaibhavtripathi7/synaptix">GitHub</a>
-      <a href="mailto:vaibhavtripathi2020@gmail.com">vaibhavtripathi2020@gmail.com</a>
+      <a href="mailto:vaibhavtripathi2020@gmail.com">Email</a>
     </nav>
     <p class="fine">Sample papers: Walther et al. (2016), CC BY-NC-ND 3.0. Lu et al. (2023), CC BY 4.0.</p>
   </footer>
