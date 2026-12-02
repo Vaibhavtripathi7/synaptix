@@ -60,13 +60,34 @@ async def test_a_model_that_hung_is_tried_last_next_time(fake_gemini):
     assert _models(fake_gemini) == ["model-b"]
 
 
-async def test_an_overloaded_model_is_also_tried_last(fake_gemini):
-    llm = _llm()
+async def test_an_overloaded_model_is_retried_once_before_failing_over(fake_gemini, monkeypatch):
+    """A 503 is Google's "spikes are usually temporary", and it fails fast, so one retry costs
+    about a second; failing over costs the fallbacks' deadlines (2026-12-02: 16 s)."""
+    slept: list[float] = []
+
+    async def fake_sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr(client_module.asyncio, "sleep", fake_sleep)
     fake_gemini.script["model-a"] = [overloaded()]
+    assert await _llm().generate("hello") == ANSWER
+    assert _models(fake_gemini) == ["model-a", "model-a"]
+    assert slept == [1.0]
+
+
+async def test_an_overloaded_model_is_not_put_last(fake_gemini, monkeypatch):
+    """Only a hang makes a model cold: a 503 is cheap to try again."""
+
+    async def no_wait(seconds):
+        return None
+
+    monkeypatch.setattr(client_module.asyncio, "sleep", no_wait)
+    llm = _llm()
+    fake_gemini.script["model-a"] = [overloaded(), overloaded()]
     await llm.generate("first")
     fake_gemini.calls.clear()
     await llm.generate("second")
-    assert _models(fake_gemini) == ["model-b"]
+    assert _models(fake_gemini) == ["model-a"]
 
 
 async def test_a_cold_model_is_tried_first_again_after_the_cold_window(fake_gemini):

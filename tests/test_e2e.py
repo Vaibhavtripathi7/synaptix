@@ -240,7 +240,8 @@ async def test_a_total_model_outage_degrades_one_page_not_the_document(api, fake
     everything else is still ingested and searchable."""
     settings = get_settings()
     for model in [settings.llm_model, *settings.llm_fallback_models]:
-        fake_gemini.script[model] = [overloaded()]
+        # enough for every concurrent enrichment call and its retry to fail
+        fake_gemini.script[model] = [overloaded() for _ in range(12)]
     doc = await _ingest(api, small_pdf)
     assert doc["status"] == "ready"
     assert doc["meta"]["enrich_degraded"] >= 1

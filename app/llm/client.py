@@ -26,10 +26,15 @@ _FAILOVER_CODES = {429, 503}  # quota exhausted / model overloaded: try the next
 # Two documents embedding at once hit the free tier's 100 texts a minute twice running
 # (2026-12-01); failing then threw away an ingest whose OCR had already succeeded.
 _RATE_LIMIT_WAITS = 3
+# A 503 ("high demand, spikes are usually temporary") fails fast, so one retry on the same model
+# costs about this long; failing over to a model that then hangs costs its whole deadline
+# (2026-12-02: lite 503'd once, and the fallbacks timed out for 16 s before lite answered).
+_OVERLOAD_RETRY_S = 1.0
 
-# The cold-model breaker. A model that just hung or returned 503 is tried last until the time
-# stored here, so the next call (often the next stage of the same question) doesn't pay for it
-# again. Per process and shared by every key's client: overload is the provider's, not a key's.
+# The cold-model breaker. A model that just hung is tried last until the time stored here, so the
+# next call (often the next stage of the same question) doesn't wait on it again. Only hangs
+# count: a 503 fails fast and is cheap to try again. Per process and shared by every key's
+# client: a provider's trouble isn't a key's.
 _cold: dict[str, float] = {}
 
 
@@ -126,8 +131,9 @@ class Gemini:
     ) -> tuple[str, T]:
         """Runs `call(model)` down the chain and returns (the model that answered, its result).
 
-        Each attempt gets `timeout_s` (default `llm_attempt_timeout_s`); a model that misses it,
-        or is overloaded, fails over and goes cold. A per-minute rate limit is waited out once on
+        Each attempt gets `timeout_s` (default `llm_attempt_timeout_s`); a model that misses it
+        fails over and goes cold. An overloaded model (503) is retried once, a second later,
+        before failing over. A per-minute rate limit is waited out once on
         the same model up to _RATE_LIMIT_WAITS times (backpressure: the caller holds the
         concurrency slot while it waits), outside the deadline; a daily quota fails over. Every
         attempt is timed and counted."""
@@ -136,6 +142,7 @@ class Gemini:
         for i, model in enumerate(chain):
             last = i == len(chain) - 1
             waits = 0
+            retried = False
             while True:
                 started = time.perf_counter()
                 deadline = asyncio.timeout(timeout_s)
@@ -165,8 +172,12 @@ class Gemini:
                         await asyncio.sleep(wait)
                         waits += 1
                         continue
-                    if exc.code == 503:
-                        self._chill(model)
+                    if exc.code == 503 and not retried:
+                        LLM_CALLS.labels(model, op, "retried").inc()
+                        log.info("llm.overloaded_retry", model=model, op=op)
+                        await asyncio.sleep(_OVERLOAD_RETRY_S)
+                        retried = True
+                        continue
                     if exc.code not in _FAILOVER_CODES or last:
                         LLM_CALLS.labels(model, op, "error").inc()
                         raise
