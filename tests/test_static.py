@@ -53,16 +53,6 @@ def test_pages_load_their_own_css_and_js_by_version():
         assert own and all("?v=" in r for r in own), (page.name, own)
 
 
-def test_pages_load_their_own_css_and_js_by_version():
-    """The server sends no cache headers, so a browser may reuse yesterday's stylesheet with
-    today's HTML. A version in the URL makes every release fetch fresh copies."""
-    web = Path(__file__).parents[1] / "web"
-    for page in (web / "index.html", web / "app" / "index.html"):
-        refs = re.findall(r'(?:href|src)="([^"]+\.(?:css|js|mjs)[^"]*)"', page.read_text())
-        own = [r for r in refs if not r.startswith("http")]
-        assert own and all("?v=" in r for r in own), (page.name, own)
-
-
 async def test_the_landing_page_and_the_app_are_both_served():
     landing, app_page = await _get("/"), await _get("/app/")
     assert "See the page the answer came from" in landing.text
