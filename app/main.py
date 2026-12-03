@@ -87,8 +87,10 @@ async def readyz() -> dict:
 def register_web_types() -> None:
     """Types the static site uses that the image's Python may not know: 3.12.16 has no .webp in
     its built-in table and the slim image has no /etc/mime.types, so the landing page's images
-    went out as application/octet-stream (2026-12-02)."""
+    went out as application/octet-stream (2026-12-02). It has no .woff2 either, for the
+    self-hosted fonts."""
     mimetypes.add_type("image/webp", ".webp")
+    mimetypes.add_type("font/woff2", ".woff2")
 
 
 register_web_types()
