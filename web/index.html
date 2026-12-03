@@ -5,121 +5,244 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Synaptix</title>
   <meta name="description" content="Ask your lecture notes, papers and handwritten pages questions, and see the page each answer came from.">
+  <meta name="theme-color" content="#07070a">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+  <link rel="preload" href="fonts/instrument-serif-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/michroma-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/plex-sans-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
   <link rel="stylesheet" href="landing.css">
 </head>
 <body>
-  <header class="bar wrap">
-    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28">Synaptix</a>
-    <nav>
-      <a href="#try">Try it</a>
-      <a href="#how">How it works</a>
-      <a href="#engineering">Engineering</a>
-      <a href="https://github.com/Vaibhavtripathi7/synaptix">GitHub</a>
-      <a class="button" href="/app/">Open the app</a>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="masthead">
+    <nav class="nav wrap" aria-label="Main">
+      <a class="brand" href="/">
+        <svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#14131A"/><g transform="translate(4.5 4.5) scale(.86)"><g transform="translate(-4 0)"><circle cx="44" cy="32" r="18" fill="#3A3942"/><circle cx="44" cy="32" r="12.5" fill="none" stroke="#5C5B66" stroke-width="1"/><circle cx="44" cy="32" r="5.5" fill="#E8B04A"/><circle cx="44" cy="32" r="1.5" fill="#3A3942"/><path d="M13 12 H28 L36 20 V50 a3 3 0 0 1 -3 3 H13 a3 3 0 0 1 -3 -3 V15 a3 3 0 0 1 3 -3 Z" fill="#F2EEE6" stroke="none" stroke-width="0" stroke-linejoin="round"/><path d="M28 12 V20 H36 Z" fill="#CFCAC0" stroke="none" stroke-width="0" stroke-linejoin="round"/><rect x="14" y="27" width="14" height="3" rx="1.5" fill="#B8B2A6"/><rect x="13" y="33" width="18" height="5" rx="1.5" fill="#E8B04A"/><rect x="14" y="42" width="10" height="3" rx="1.5" fill="#B8B2A6"/></g></g></svg>
+        <span>SYNAPTIX</span>
+      </a>
+      <div class="nav-links">
+        <a href="#try">Try it</a>
+        <a href="#pipeline">How it works</a>
+        <a href="#engineering">Engineering</a>
+        <a href="https://github.com/Vaibhavtripathi7/synaptix">GitHub</a>
+        <a class="btn btn-primary" href="/app/">Open the app</a>
+      </div>
     </nav>
+
+    <div class="hero wrap" id="top">
+      <p class="eyebrow-live"><span class="live-dot" aria-hidden="true"></span><span>LIVE · RETRIEVAL WITH RECEIPTS · 128 BPM</span></p>
+      <h1><span class="chrome">Ask your notes.</span><span class="visually-hidden"> See the page the answer came from.</span></h1>
+
+      <div class="hero-row">
+        <div class="hero-copy">
+          <p class="tagline" aria-hidden="true">See the page the<br>answer came<br><span class="loop"><span class="gold">from.</span><svg viewBox="0 0 240 110" preserveAspectRatio="none"><path data-art="ring" data-draw pathLength="1" fill="none" stroke="#FF5A5F" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></span></p>
+          <p class="hand hero-note" aria-hidden="true">↑ the whole point, really</p>
+          <p class="lede">Upload lecture slides, papers or handwritten notes and ask anything. Every answer cites its sources: click a number and the page opens, with the passage marked on typed pages.</p>
+          <div class="ctas">
+            <a class="btn btn-primary" href="/app/">Open the app <span aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost" href="#try">See an answer first</a>
+          </div>
+          <p class="invite">Invited? Your email has a link with 15 free questions. Everyone else can use a free Gemini key from <a href="https://aistudio.google.com/apikey">Google AI Studio</a>.</p>
+        </div>
+
+        <div class="vinyl" aria-hidden="true">
+          <div class="vinyl-stage">
+            <div class="record">
+              <div class="record-label"><b>SYNAPTIX</b><i></i><small>SIDE A · 128</small></div>
+            </div>
+            <div class="sheen"></div>
+            <div class="sleeve">
+              <img src="media/recorded/d96012c0-p5-1.webp" alt="" width="674" height="872">
+              <div class="sleeve-strip"><b>UNIT 2 · AC CIRCUITS</b><small>33 PAGES</small></div>
+              <div class="sticker">cited<br>&amp; opened</div>
+            </div>
+          </div>
+          <p class="hand vinyl-note">my actual lecture notes, pressed to vinyl ↑</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="scope" aria-hidden="true">
+      <div class="floor"></div>
+      <svg viewBox="0 0 1200 240" preserveAspectRatio="none">
+        <line x1="0" y1="120" x2="1200" y2="120" stroke="#3A3942" stroke-width="1" vector-effect="non-scaling-stroke"/>
+        <path data-art="scope-p" data-draw pathLength="1" fill="none" stroke="#E8B04A" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        <path data-art="scope-p2" fill="none" stroke="#E8B04A" stroke-opacity=".35" stroke-width="1" vector-effect="non-scaling-stroke"/>
+        <path data-art="scope-v" data-draw pathLength="1" fill="none" stroke="#5CC8F2" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        <path data-art="scope-v2" fill="none" stroke="#5CC8F2" stroke-opacity=".35" stroke-width="1" vector-effect="non-scaling-stroke"/>
+        <path data-art="scope-i" data-draw pathLength="1" fill="none" stroke="#7BD88F" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        <path data-art="scope-i2" fill="none" stroke="#7BD88F" stroke-opacity=".35" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <p class="scope-note"><span style="color:#5CC8F2">v(t)</span> · <span style="color:#7BD88F">i(t)</span> · <span style="color:#E8B04A">p(t)</span> — drawn after the plot in my lecture notes. i lags v: it’s an RL circuit.</p>
+    </div>
+
+    <div class="wrap">
+      <ol class="tracks" aria-label="On this page">
+        <li><a href="#product"><b>01</b><span>The app</span></a></li>
+        <li><a href="#try"><b>02</b><span>Recorded answer</span></a></li>
+        <li><a href="#pipeline"><b>03</b><span>The pipeline</span></a></li>
+        <li><a href="#engineering"><b>04</b><span>Hosted for strangers</span></a></li>
+        <li><a href="#measured"><b>05</b><span>Measured</span></a></li>
+        <li><a href="#next"><b>06</b><span>Not done yet</span></a></li>
+      </ol>
+    </div>
+
+    <div class="ticker" aria-hidden="true">
+      <div class="marquee">
+        <span>ASK ◆ REWRITE ◆ SEARCH ◆ RERANK ◆ ANSWER ◆ CITE ◆ OPEN THE PAGE ◆ HANDWRITING WELCOME ◆ NO ACCOUNTS ◆ </span>
+        <span>ASK ◆ REWRITE ◆ SEARCH ◆ RERANK ◆ ANSWER ◆ CITE ◆ OPEN THE PAGE ◆ HANDWRITING WELCOME ◆ NO ACCOUNTS ◆ </span>
+      </div>
+    </div>
   </header>
 
-  <main>
-    <section class="hero wrap">
-      <div class="hero-panel">
-        <div class="pitch">
-          <h1>Ask your notes. See the page the answer came from.</h1>
-          <p class="sub">Upload lecture slides, papers or handwritten notes and ask anything. Answers
-            cite their sources: click a number and the page opens, with the passage marked on typed
-            pages.</p>
-          <div class="actions">
-            <a class="button big" href="/app/">Open the app</a>
-            <a class="button soft big" href="#try">See an answer first</a>
+  <main id="main">
+    <section id="product" class="wrap section-first" aria-labelledby="product-title">
+      <div class="head">
+        <div class="head-title">
+          <span class="numeral outline" aria-hidden="true">01</span>
+          <div>
+            <p class="eyebrow">THE APP</p>
+            <h2 id="product-title">Answer left. <em class="chrome">Page right.</em></h2>
           </div>
-          <p class="note">Invited? Your email has a link with 15 free questions. Everyone else can use
-            a free Gemini key from <a href="https://aistudio.google.com/apikey">Google AI Studio</a>.</p>
         </div>
-        <figure class="shot">
-          <img src="media/app.webp" width="1440" height="900"
-            alt="The Synaptix app on the live site: a cited answer about isochrone loops, answered in 5.2 seconds, beside the source page with the cited passage highlighted in yellow">
-          <figcaption>A fresh question on the live site: answered in 5.2 seconds, cited, with the passage
-            highlighted on page 6.</figcaption>
-        </figure>
+        <div class="aside">
+          <p>Even when the honest answer is “the passages don’t say”, it shows you exactly where it looked.</p>
+          <p class="hand" aria-hidden="true">yellow = the exact passage it read ↘</p>
+        </div>
+      </div>
+      <div class="bezel">
+        <img src="media/app.webp" width="1440" height="900" loading="lazy" decoding="async"
+          alt="The Synaptix app: the library on the left, an answer about the isochrone method citing source 1, and page 6 of the ship weather routing paper on the right with the cited passage highlighted in yellow">
       </div>
     </section>
 
-    <section class="try wrap" id="try">
-      <div class="section-head">
-        <h2>Try a recorded answer</h2>
-        <p>Real answers from the live site, no key needed. Click a number to see its page.</p>
+    <div class="wrap gap-top" aria-hidden="true">
+      <div class="divider"><svg viewBox="0 0 1200 48" preserveAspectRatio="none"><path data-art="beat-0" fill="none" stroke="#3A3942" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg><span class="playhead" data-beat="0"></span></div>
+    </div>
+
+    <section id="try" class="wrap section" aria-labelledby="try-title">
+      <div class="head">
+        <div class="head-title">
+          <span class="numeral outline" aria-hidden="true">02</span>
+          <div>
+            <p class="eyebrow">TRY A RECORDED ANSWER</p>
+            <h2 id="try-title">It reads your <span class="under"><em class="gold">handwriting</em><svg viewBox="0 0 300 20" preserveAspectRatio="none" aria-hidden="true"><path data-art="squiggle" data-draw pathLength="1" fill="none" stroke="#5CC8F2" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></span> too.</h2>
+          </div>
+        </div>
+        <p class="aside">Real answers from the live site, no key needed.</p>
       </div>
-      <div class="switch" role="tablist" id="specimen-tabs"></div>
-      <div class="sheet card">
-        <div class="reply">
-          <p class="question" id="specimen-question"></p>
+
+      <div class="tabs" role="tablist" aria-label="Sample documents" id="specimen-tabs">
+        <button type="button" role="tab" id="tab-0" aria-controls="specimen" aria-selected="true">Handwritten notes</button>
+        <button type="button" role="tab" id="tab-1" aria-controls="specimen" aria-selected="false" tabindex="-1">Ship weather routing paper</button>
+        <button type="button" role="tab" id="tab-2" aria-controls="specimen" aria-selected="false" tabindex="-1">UAV object detection paper</button>
+      </div>
+
+      <div class="specimen" id="specimen" role="tabpanel" aria-labelledby="tab-0" tabindex="0">
+        <div class="qa">
+          <p class="q-mark" aria-hidden="true">Q.</p>
+          <p class="question" id="specimen-question">What is the power factor of an RL circuit and how is it calculated?</p>
           <div class="answer" id="specimen-answer">
-            <noscript><p>The recorded answers need JavaScript. The app itself is at /app/.</p></noscript>
+            <noscript><p>The recorded answers need JavaScript. The app itself is at <a href="/app/">/app/</a>.</p></noscript>
           </div>
         </div>
         <div class="source">
-          <div class="source-head">
-            <p id="specimen-where"></p>
-            <button type="button" class="link" id="open-page">Full page</button>
+          <div class="where"><span id="specimen-where">Source 1: page 5. A scanned page, so the passage isn’t marked.</span><button type="button" class="linklike" id="open-page">Full page</button></div>
+          <img id="specimen-page" class="scan" src="media/recorded/d96012c0-p5-1.webp" width="674" height="872" loading="lazy" decoding="async"
+            alt="Page 5 of Unit 2: Single-Phase AC Circuits (handwritten notes)">
+        </div>
+      </div>
+      <p class="caption" id="specimen-caption">Handwritten lecture notes, transcribed by the vision model. Shared by the author. Recorded on 2 December 2026.</p>
+    </section>
+
+    <div class="wrap gap-both" aria-hidden="true">
+      <div class="divider"><svg viewBox="0 0 1200 48" preserveAspectRatio="none"><path data-art="beat-1" fill="none" stroke="#3A3942" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg><span class="playhead" data-beat="1"></span></div>
+    </div>
+
+    <section id="pipeline" class="band" aria-labelledby="pipeline-title">
+      <div class="wrap">
+        <div class="head">
+          <div class="head-title">
+            <span class="numeral outline" aria-hidden="true">03</span>
+            <div>
+              <p class="eyebrow">WHAT HAPPENS WHEN YOU ASK</p>
+              <h2 id="pipeline-title"><span class="chrome">5.5 seconds,</span> one light per 125 ms.</h2>
+            </div>
           </div>
-          <div class="page"><img id="specimen-page" alt="" width="980" height="900"></div>
+          <p class="aside">A real question on the live server, drawn to scale from question to complete answer.</p>
         </div>
+
+        <div class="sequencer">
+          <div class="sequencer-inner">
+            <div class="stage"><span class="stage-name">REWRITE</span><div class="cells" aria-hidden="true"></div><span class="stage-time">1.1 s</span></div>
+            <div class="stage"><span class="stage-name">SEARCH</span><div class="cells" aria-hidden="true"></div><span class="stage-time">0.5 s</span></div>
+            <div class="stage hot"><span class="stage-name">RERANK</span><div class="cells" aria-hidden="true"></div><span class="stage-time">2.5 s <span class="hand" aria-hidden="true">← the slow one</span></span></div>
+            <div class="stage"><span class="stage-name">ANSWER</span><div class="cells" aria-hidden="true"></div><span class="stage-time">0.9 s to first word</span></div>
+            <div class="stage"><span class="stage-name">REMEMBER</span><div class="cells" aria-hidden="true"></div><span class="stage-time quiet">at the end</span></div>
+            <div class="axis" aria-hidden="true">
+              <span></span>
+              <div class="axis-ticks">
+                <span style="grid-column:1">0 s</span><span style="grid-column:9">1</span><span style="grid-column:17">2</span><span style="grid-column:25">3</span><span style="grid-column:33">4</span><span style="grid-column:41 / span 4">5 ··· 5.5 s</span>
+              </div>
+              <span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="stages-explained">
+          <div><h3>REWRITE</h3><p>Two more phrasings of the question, in the documents’ own words.</p></div>
+          <div><h3>SEARCH</h3><p>Meaning (pgvector) and keywords (Postgres full-text), fused into 40 candidates.</p></div>
+          <div><h3 class="hot">RERANK</h3><p>The model grades all 40 and keeps the best 8.</p></div>
+          <div><h3>ANSWER</h3><p>Streams with numbered citations; any it wasn’t shown are removed.</p></div>
+          <div><h3>REMEMBER</h3><p>Cached until the library changes. Uncited answers aren’t kept.</p></div>
+        </div>
+        <p class="footnote">Every model call has a deadline. If rewriting or reranking runs slow, it is skipped and the answer still comes.</p>
       </div>
-      <p class="caption" id="specimen-caption"></p>
     </section>
 
-    <section class="how wrap" id="how">
-      <div class="deep">
-        <div class="section-head">
-          <h2>What happens when you ask</h2>
-          <p>A real question on the live server, drawn to scale: 5.5 seconds from question to complete
-            answer.</p>
-        </div>
-        <div class="timeline" role="img" aria-label="Rewrite 1.1 seconds, search 0.5, rerank 2.5, first word 0.9, rest of the answer 0.5">
-          <span style="flex-grow:1.139"></span><span style="flex-grow:0.467"></span><span style="flex-grow:2.462"></span><span style="flex-grow:0.932"></span><span style="flex-grow:0.488"></span>
-        </div>
-        <ol class="stages">
-          <li><span class="t">1.1 s</span><h3>Rewrite</h3><p>Two more phrasings of the question, in the documents' words.</p></li>
-          <li><span class="t">0.5 s</span><h3>Search</h3><p>Meaning (pgvector) and keywords (Postgres full-text), fused into 40 candidates.</p></li>
-          <li class="slowest"><span class="t">2.5 s</span><h3>Rerank</h3><p>The model grades all 40 and keeps the best 8.</p></li>
-          <li><span class="t">0.9 s</span><h3>Answer</h3><p>Streams with numbered citations; any it wasn't shown are removed.</p></li>
-          <li><span class="t">1 ms</span><h3>Remember</h3><p>Cached until the library changes. Uncited answers aren't kept.</p></li>
-        </ol>
-        <p class="fineprint">Every model call has a deadline. If rewriting or reranking runs slow, it is
-          skipped and the answer still comes.</p>
-      </div>
-    </section>
+    <div class="wrap gap-top" aria-hidden="true">
+      <div class="divider"><svg viewBox="0 0 1200 48" preserveAspectRatio="none"><path data-art="beat-2" fill="none" stroke="#3A3942" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg><span class="playhead" data-beat="2"></span></div>
+    </div>
 
-    <section class="engineering wrap" id="engineering">
-      <div class="section-head">
-        <h2>Built to be hosted for strangers</h2>
-        <p>No accounts, anyone's PDF, a free-tier model. Each of those shaped the backend.</p>
+    <section id="engineering" class="wrap section" aria-labelledby="engineering-title">
+      <div class="head">
+        <div class="head-title">
+          <span class="numeral outline" aria-hidden="true">04</span>
+          <div>
+            <p class="eyebrow">BUILT TO BE HOSTED FOR STRANGERS</p>
+            <h2 id="engineering-title">No accounts. Anyone’s PDF.<br><em class="chrome">A free-tier model.</em></h2>
+          </div>
+        </div>
+        <p class="aside">Each of those shaped the backend. The tests behind each card are linked under it.</p>
       </div>
-      <div class="themes">
+
+      <div class="cards">
         <article class="card">
-          <h3>Visitors can't see each other</h3>
+          <div class="pips" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+          <h3>Visitors can’t see each other</h3>
           <ul>
             <li>A 256-bit browser token is the library; only its hash is stored.</li>
-            <li>Another visitor's document is a 404, not a 403.</li>
+            <li>Another visitor’s document is a 404, not a 403.</li>
             <li>Gemini keys travel with each request and are never saved to the database.</li>
-            <li>Invite links are charged atomically and refunded on failure.</li>
+            <li>Invite links are charged atomically; a failed question is refunded.</li>
           </ul>
-          <p class="proof">Proved by <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_workspaces.py">test_workspaces.py</a> and <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_demo_access.py">test_demo_access.py</a></p>
+          <div class="proof"><p>PROVED BY <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_workspaces.py">test_workspaces.py</a> + <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_passes.py">test_passes.py</a></p></div>
         </article>
         <article class="card">
-          <h3>A slow model can't stall it</h3>
+          <div class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></div>
+          <h3>A slow model can’t stall it</h3>
           <ul>
             <li>Deadlines on every call; a model that hangs is tried last.</li>
             <li>An overloaded model gets one quick retry before failing over.</li>
             <li>Rate limits in one Redis Lua script, shared by every replica.</li>
-            <li>Identical questions share one model call.</li>
+            <li>Identical questions in flight share one model call.</li>
           </ul>
-          <p class="proof">Proved by <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_deadlines.py">test_deadlines.py</a>, against a fake Gemini API that can hang</p>
+          <div class="proof"><p>PROVED BY <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_deadlines.py">test_deadlines.py</a>, against a fake Gemini API that can hang, + <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_cache.py">test_cache.py</a></p></div>
         </article>
         <article class="card">
+          <div class="pips" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></div>
           <h3>A hostile PDF stays harmless</h3>
           <ul>
             <li>Parsed in a child process with memory and CPU limits.</li>
@@ -127,49 +250,75 @@
             <li>Model output is sanitised, under a strict Content-Security-Policy.</li>
             <li>Scanned pages are read by a vision model, six per request.</li>
           </ul>
-          <p class="proof">Proved by <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_sandbox.py">test_sandbox.py</a> and the injection tests in <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_e2e.py">test_e2e.py</a></p>
+          <div class="proof"><p>PROVED BY <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_sandbox.py">test_sandbox.py</a> + injection tests in <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/tests/test_e2e.py">test_e2e.py</a></p></div>
         </article>
       </div>
     </section>
 
-    <section class="numbers wrap">
-      <div class="section-head">
-        <h2>Measured</h2>
-        <p>On the live server, a 2-vCPU, 4 GiB Azure VM in India, unless it says laptop.</p>
+    <div class="wrap gap-top" aria-hidden="true">
+      <div class="divider"><svg viewBox="0 0 1200 48" preserveAspectRatio="none"><path data-art="beat-3" fill="none" stroke="#3A3942" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg><span class="playhead" data-beat="3"></span></div>
+    </div>
+
+    <section id="measured" class="wrap section" aria-labelledby="measured-title">
+      <div class="head">
+        <div class="head-title">
+          <span class="numeral outline" aria-hidden="true">05</span>
+          <div>
+            <p class="eyebrow">MEASURED</p>
+            <h2 id="measured-title">On a small, <em class="chrome">honest</em> box.</h2>
+          </div>
+        </div>
+        <p class="aside">On the live server, a 2-vCPU, 4 GiB Azure VM in India, unless it says laptop.</p>
       </div>
-      <dl class="figures">
-        <div class="card"><dt>5.5 s</dt><dd>A new question, start to finish</dd></div>
-        <div class="card"><dt>0.2 s</dt><dd>A repeated question, from the cache</dd></div>
-        <div class="card"><dt>64 s</dt><dd>33 handwritten pages, read and indexed</dd></div>
-        <div class="card"><dt>+68%</dt><dd>Database reads per second after profiling, on a laptop</dd></div>
-      </dl>
-      <p class="fineprint">Before the deadlines, one question took six minutes on a laptop. Laptop
-        throughput compares each change with its parent commit, as the median of three runs. 165 tests.
-        <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/bench/latency.md">bench/latency.md</a></p>
+
+      <div class="stats">
+        <div class="stat"><p class="value chrome">5.5 s</p><p class="label">A new question, start to finish</p><p class="hand red" aria-hidden="true">once took 6 min (laptop)</p></div>
+        <div class="stat"><p class="value gold">0.2 s</p><p class="label">A repeated question, from the cache</p><p class="hand" aria-hidden="true">cached ✓</p></div>
+        <div class="stat"><p class="value chrome">64 s</p><p class="label">33 handwritten pages, read and indexed</p><p class="hand" aria-hidden="true"></p></div>
+        <div class="stat"><p class="value chrome">+68%</p><p class="label">Read requests per second after profiling, on a laptop</p><p class="hand" aria-hidden="true"></p></div>
+      </div>
+      <p class="fineprint">Before the deadlines, one question took six minutes on a laptop. Laptop throughput compares each change with its parent commit, as the median of three runs. <span id="test-count">179</span> tests. <a href="https://github.com/Vaibhavtripathi7/synaptix/blob/main/bench/latency.md">bench/latency.md</a></p>
     </section>
 
-    <section class="closing wrap">
-      <article class="card">
-        <h2>Not done yet</h2>
+    <div class="wrap gap-top" aria-hidden="true">
+      <div class="divider"><svg viewBox="0 0 1200 48" preserveAspectRatio="none"><path data-art="beat-4" fill="none" stroke="#3A3942" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg><span class="playhead red" data-beat="4"></span></div>
+    </div>
+
+    <section id="next" class="wrap section" aria-labelledby="next-title">
+      <div class="todo">
+        <div class="todo-head">
+          <span class="numeral outline" aria-hidden="true">06</span>
+          <div>
+            <p class="eyebrow">UNRELEASED</p>
+            <h2 id="next-title">Not done yet.</h2>
+            <p class="aside">What this version doesn’t do, said plainly.</p>
+          </div>
+        </div>
         <ul>
-          <li>The demo runs on Gemini's free tier, with a daily budget.</li>
-          <li>On scanned pages, citations open the page but can't mark the passage.</li>
-          <li>The retrieval evaluation is being redone, so there are no quality scores here yet.</li>
-          <li>One small server, with nothing to fail over to.</li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path data-art="box" fill="none" stroke="#FF5A5F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>The demo runs on Gemini’s free tier, with a daily budget.</span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path data-art="box" fill="none" stroke="#FF5A5F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>The retrieval evaluation is being redone, so there are no quality scores here yet.</span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path data-art="box" fill="none" stroke="#FF5A5F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>On scanned pages, citations open the page but can’t mark the passage.</span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path data-art="box" fill="none" stroke="#FF5A5F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>One small server, with nothing to fail over to.</span></li>
         </ul>
-      </article>
+      </div>
     </section>
   </main>
 
-  <footer>
-    <p class="made"><a class="brand" href="/"><img src="/favicon.svg" alt="" width="22" height="22">Synaptix</a>
-      <span>Built by Vaibhav Tripathi</span></p>
-    <nav>
-      <a href="/app/">Open the app</a>
-      <a href="https://github.com/Vaibhavtripathi7/synaptix">GitHub</a>
-      <a href="mailto:vaibhavtripathi2020@gmail.com">Email</a>
-    </nav>
-    <p class="fine">Sample papers: Walther et al. (2016), CC BY-NC-ND 3.0. Lu et al. (2023), CC BY 4.0.</p>
+  <footer class="footer">
+    <div class="footer-row wrap">
+      <span>Built by Vaibhav Tripathi</span>
+      <nav aria-label="Footer">
+        <a href="/app/">Open the app</a>
+        <a href="https://github.com/Vaibhavtripathi7/synaptix">GitHub</a>
+        <a href="mailto:vaibhavtripathi2020@gmail.com">Email</a>
+      </nav>
+    </div>
+    <div class="wordmark chrome" aria-hidden="true">SYNAPTIX</div>
+    <div class="outro wrap" aria-hidden="true">
+      <svg viewBox="0 0 1200 40" preserveAspectRatio="none"><path data-art="outro" fill="none" stroke="#E8B04A" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+      <p class="hand">end of side A</p>
+    </div>
+    <p class="license wrap">Sample papers: Walther et al. (2016), CC BY-NC-ND 3.0. Lu et al. (2023), CC BY 4.0.</p>
   </footer>
 
   <dialog id="page-dialog" aria-label="The cited page">
