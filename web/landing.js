@@ -1,8 +1,8 @@
 // The landing page: draws the generated art once, lights the pipeline sequencer, and plays the
 // recorded answers (real answers taken from the live site's cache, each citation opening the page
 // it rests on). No API calls: this page works without a key or a pass.
-import { beat, box, outro, ring, scope, sequencer, squiggle } from "./art.mjs?v=20261203";
-import { pinCitations } from "./text.mjs?v=20261203";
+import { beat, box, outro, ring, scope, sequencer, squiggle } from "./art.mjs?v=20261203b";
+import { pinCitations } from "./text.mjs?v=20261203b";
 
 const $ = (id) => document.getElementById(id);
 

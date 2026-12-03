@@ -1,5 +1,5 @@
 import * as pdfjs from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";
-import { cleanPassage, pinCitations } from "/text.mjs?v=20261203";
+import { cleanPassage, pinCitations } from "/text.mjs?v=20261203b";
 pdfjs.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
 
 const API = "/api/v1";
