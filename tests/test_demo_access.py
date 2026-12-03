@@ -253,6 +253,7 @@ async def test_pass_status_reports_whats_left(demo):
         await c.post("/api/v1/query", json=QUESTION)
         status = (await c.get("/api/v1/pass")).json()
     assert status["questions_left"] == 4
+    assert status["questions_allowed"] == 5  # the app shows "4 / 5"
     assert status["uploads_left"] == 1
     assert status["max_upload_pages"] == 20
     assert "expires_at" in status and "label" in status

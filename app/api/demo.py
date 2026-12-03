@@ -91,6 +91,7 @@ async def pass_status(caller: CallerDep, session: SessionDep) -> dict:
     return {
         "label": p.label,
         "questions_left": p.questions_allowed - p.questions_used,
+        "questions_allowed": p.questions_allowed,
         "uploads_left": p.uploads_allowed - p.uploads_used,
         "max_upload_pages": p.max_upload_pages,
         "expires_at": p.expires_at,
