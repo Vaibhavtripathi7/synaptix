@@ -65,7 +65,7 @@ curl -H "$H1" -H "$H2" -F file=@paper.pdf localhost:8000/api/v1/documents   # 20
 curl localhost:8000/api/v1/query -H "$H1" -H "$H2" -H 'content-type: application/json' \
   -d '{"question": "What does it conclude about genetic algorithms?", "document_ids": ["<id>"]}'
   # {"answer": "... [1][3]", "passages": [{"n": 1, "page_start": 13, "heading_path": [...], "chunk_ids": [...]}]}
-  # "stream": true gives Server-Sent Events: passages, token..., done
+  # "stream": true gives Server-Sent Events: stage..., passages, token..., done
 curl -X POST localhost:8000/api/v1/analyses -H "$H1" -H "$H2" -H 'content-type: application/json' \
   -d '{"kind": "study_guide", "document_ids": ["<id>"]}'                  # or "comparison" with two ids
 curl -X POST -H "$H1" -H "$H2" localhost:8000/api/v1/documents/<id>/graph   # entity graph, cached
@@ -82,7 +82,9 @@ Synaptix is designed to be hosted for strangers at no model cost to the operator
 - **Anonymous workspaces.** Each browser generates a 256-bit token on its first visit, and the
   token is the library: every document, chunk, figure and analysis is scoped to it through two
   checks that all routes share, one for reading and a stricter one for changing. Only its SHA-256 is stored, so a copy of the database
-  grants no access. A document in another workspace is a 404, not a 403. Uploads are
+  grants no access. The app shares it as a library link with the token after the `#`, which
+  browsers never send, so it stays out of server logs. A document in another workspace is a
+  404, not a 403. Uploads are
   deduplicated per workspace, since a global content hash would hand one user's upload to
   another.
 - **Bring your own key.** A user's Gemini key stays in their browser and travels as a header.
