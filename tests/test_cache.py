@@ -32,7 +32,7 @@ class CountingModel:
         self.delay, self.fail = delay, fail
         self.settings = get_settings()
 
-    async def retrieve(self, session, question, document_ids):
+    async def retrieve(self, session, question, document_ids, on_stage=None):
         self.retrievals += 1
         await asyncio.sleep(self.delay)
         if self.fail:

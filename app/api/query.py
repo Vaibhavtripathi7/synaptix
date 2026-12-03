@@ -98,14 +98,15 @@ async def _searchable(
 _SHARED_TTL_S = 30 * 86_400  # sample-library answers: kept a month, until a sample changes
 
 
-async def _keep(cache, key: str, payload: dict, ttl_s: int | None) -> None:
+async def _keep(cache, key: str, payload: dict, ttl_s: int | None) -> bool:
     """Caches an answer only if it cites something. One that cites nothing can't show where it
     came from, and the next ask may do better; cached, it would be served as is until it
     expired, for a sample question to every visitor for a month."""
     if _cited(payload["answer"]):
         await cache.put(key, payload, ttl_s=ttl_s)
-    else:
-        cache.abandon(key)  # releases anyone waiting on it; they compute for themselves
+        return True
+    cache.abandon(key)  # releases anyone waiting on it; they compute for themselves
+    return False
 
 
 async def _all_in(session: AsyncSession, ids: list[uuid.UUID], workspace: str) -> bool:
@@ -152,7 +153,8 @@ async def query(
     session: SessionDep,
 ):
     """Answer a question with citations. With `stream: true` the response is Server-Sent
-    Events: one `passages` event, then `token` events, then `done` (or `error`)."""
+    Events: a `stage` event as each stage finishes (expand, search, rerank; answer at the first
+    token; remember once stored), one `passages` event, `token` events, then `done` (or `error`)."""
     clock = time.perf_counter()  # not `started`: that name is the stream's flag below
 
     # Answers about the sample library alone are cached once for every pass (the "shared" scope);
@@ -205,21 +207,13 @@ async def query(
         cache.abandon(key)
         await give_back(caller, questions=1)
         raise
-    streaming = False  # once true, the stream below owns the slot and the leadership
-    try:
-        retrieval = await answerer.retrieve(session, body.question, document_ids)
-        if not retrieval.passages:
-            raise HTTPException(404, "no indexed content matched; is the document ready?")
-        passages = [PassageOut.from_passage(p) for p in retrieval.passages]
-        await _attach_images(session, passages)
-        await end_read(session)  # generation can take tens of seconds; hold no locks through it
-        payload = {
-            "passages": [p.model_dump(mode="json") for p in passages],
-            "queries": retrieval.queries,
-            "candidates": retrieval.candidates,
-        }
-        timings = dict(retrieval.timings)
-        if not body.stream:
+
+    if not body.stream:
+        try:
+            retrieval, passages, payload = await _retrieve(
+                answerer, session, body.question, document_ids
+            )
+            timings = dict(retrieval.timings)
             asked, tokens = time.perf_counter(), []
             async for token in answerer.stream(body.question, retrieval.passages, body.style):
                 timings.setdefault("first_token", time.perf_counter() - asked)
@@ -234,36 +228,78 @@ async def query(
                 timings=_rounded(timings),
                 degraded=retrieval.degraded,
             )
-        streaming = True
-    except Exception as exc:
-        cache.abandon(key)
-        await give_back(caller, questions=1)  # the model work failed: the pass gets it back
-        if (mapped := quota_error(exc, caller)) is not None:
-            raise mapped from exc
-        raise
-    except BaseException:
-        cache.abandon(key)
-        raise
-    finally:
-        if not streaming:
+        except Exception as exc:
+            cache.abandon(key)
+            await give_back(caller, questions=1)  # the model work failed: the pass gets it back
+            if (mapped := quota_error(exc, caller)) is not None:
+                raise mapped from exc
+            raise
+        except BaseException:
+            cache.abandon(key)
+            raise
+        finally:
             ticket.release()
 
+    # Streamed: the response starts now, so the app can show each stage as it finishes.
+    # Charging, rate limits and admission above stay real HTTP errors; anything that fails
+    # from here on travels as an `error` event.
     started = False
 
     async def events() -> AsyncIterator[str]:
         nonlocal started
         started = True
         tokens: list[str] = []
+        finished: asyncio.Queue[dict] = asyncio.Queue()
+
+        def on_stage(name: str, seconds: float, skipped: bool) -> None:
+            finished.put_nowait({"stage": name, "s": round(seconds, 3), "skipped": skipped})
+
+        def stage(name: str, seconds: float, skipped: bool = False) -> str:
+            return _sse("stage", {"stage": name, "s": round(seconds, 3), "skipped": skipped})
+
         try:
+            work = asyncio.create_task(
+                _retrieve(answerer, session, body.question, document_ids, on_stage)
+            )
+            try:
+                while True:  # relay each stage as it finishes, until retrieval is done
+                    nxt = asyncio.ensure_future(finished.get())
+                    await asyncio.wait({nxt, work}, return_when=asyncio.FIRST_COMPLETED)
+                    if not nxt.done():
+                        nxt.cancel()
+                        break
+                    yield _sse("stage", nxt.result())
+                while not finished.empty():
+                    yield _sse("stage", finished.get_nowait())
+                retrieval, passages, payload = work.result()
+            except Exception as exc:
+                cache.abandon(key)
+                await give_back(caller, questions=1)
+                mapped = quota_error(exc, caller)
+                if isinstance(exc, HTTPException):
+                    detail = exc.detail
+                elif mapped is not None:
+                    detail = mapped.detail
+                elif isinstance(exc, ModelTimeout):
+                    detail = TIMEOUT_DETAIL
+                else:
+                    raise
+                yield _sse("error", {"detail": detail})
+                return
+            finally:
+                work.cancel()  # a no-op once it finished; stops it if the client left
+            timings = dict(retrieval.timings)
             yield _sse("passages", payload["passages"])
             asked = time.perf_counter()
             try:
                 async for token in answerer.stream(body.question, retrieval.passages, body.style):
-                    timings.setdefault("first_token", time.perf_counter() - asked)
+                    if "first_token" not in timings:
+                        timings["first_token"] = time.perf_counter() - asked
+                        yield stage("answer", timings["first_token"])
                     tokens.append(token)
                     yield _sse("token", token)
             except Exception as exc:
-                # Headers went out with the passages, so the failure travels as an event.
+                # Headers went out with the first stage, so the failure travels as an event.
                 mapped = quota_error(exc, caller)
                 if not isinstance(exc, ModelTimeout) and mapped is None:
                     raise
@@ -271,9 +307,14 @@ async def query(
                 await give_back(caller, questions=1)
                 yield _sse("error", {"detail": mapped.detail if mapped else TIMEOUT_DETAIL})
                 return
-            timings.setdefault("first_token", time.perf_counter() - asked)
+            if "first_token" not in timings:  # an empty answer
+                timings["first_token"] = time.perf_counter() - asked
+                yield stage("answer", timings["first_token"])
             answer = _only_valid_citations("".join(tokens), passages)
-            await _keep(cache, key, payload | {"answer": answer}, keep_s)
+            kept_at = time.perf_counter()
+            kept = await _keep(cache, key, payload | {"answer": answer}, keep_s)
+            timings["remember"] = time.perf_counter() - kept_at
+            yield stage("remember", timings["remember"], skipped=not kept)
             timings["total"] = time.perf_counter() - clock
             done = {"queries": retrieval.queries, "candidates": retrieval.candidates}
             # Tokens are already on the wire, so a streamed answer cannot be rewritten; the final
@@ -300,6 +341,22 @@ async def query(
         headers={"Cache-Control": "no-cache"},
         background=BackgroundTask(end),
     )
+
+
+async def _retrieve(answerer, session, question, document_ids, on_stage=None):
+    """Retrieval, then the passages as the API returns them, with the page images attached."""
+    retrieval = await answerer.retrieve(session, question, document_ids, on_stage=on_stage)
+    if not retrieval.passages:
+        raise HTTPException(404, "no indexed content matched; is the document ready?")
+    passages = [PassageOut.from_passage(p) for p in retrieval.passages]
+    await _attach_images(session, passages)
+    await end_read(session)  # generation can take tens of seconds; hold no locks through it
+    payload = {
+        "passages": [p.model_dump(mode="json") for p in passages],
+        "queries": retrieval.queries,
+        "candidates": retrieval.candidates,
+    }
+    return retrieval, passages, payload
 
 
 TIMEOUT_DETAIL = "the model didn't answer in time; try again"

@@ -9,7 +9,7 @@ passages are returned alongside the answer so a client can resolve them to page/
 import asyncio
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Literal
@@ -75,6 +75,10 @@ class Searched:
     degraded: list[str]  # optional stages skipped because they failed or ran out of time
 
 
+StageHook = Callable[[str, float, bool], None]
+"""Called as a retrieval stage finishes: its name, its seconds, and whether it was skipped."""
+
+
 @dataclass(slots=True)
 class Retrieval:
     passages: list[Passage]
@@ -99,11 +103,19 @@ class Answerer:
         expand: bool,
         rerank: bool,
         top_n: int,
+        on_stage: StageHook | None = None,
     ) -> Searched:
         """Retrieval only. Expansion and reranking are optional: each runs under a total budget
-        across its model chain, and a failure or timeout skips it instead of failing the search."""
+        across its model chain, and a failure or timeout skips it instead of failing the search.
+        `on_stage(name, seconds, skipped)` is called as each stage finishes."""
         timings: dict[str, float] = {}
         degraded: list[str] = []
+
+        def finished(name: str, seconds: float) -> None:
+            timings[name] = seconds
+            if on_stage is not None:
+                on_stage(name, seconds, name in degraded)
+
         queries = [question]
         clock = time.perf_counter()
         if expand:
@@ -114,7 +126,8 @@ class Answerer:
             except Exception as exc:  # optional: search goes on with the question alone
                 degraded.append("expand")
                 log.warning("query.expansion_failed", error=str(exc) or type(exc).__name__)
-        timings["expand"], clock = time.perf_counter() - clock, time.perf_counter()
+        finished("expand", time.perf_counter() - clock)
+        clock = time.perf_counter()
         vectors = await self.embedder.embed_queries(queries)
         hits = await hybrid_search(
             session,
@@ -124,7 +137,8 @@ class Answerer:
         )
         candidates = len(hits)
         await end_read(session)
-        timings["search"], clock = time.perf_counter() - clock, time.perf_counter()
+        finished("search", time.perf_counter() - clock)
+        clock = time.perf_counter()
         if rerank:
             try:
                 async with asyncio.timeout(self.settings.rerank_timeout_s + _GRACE_S):
@@ -132,7 +146,7 @@ class Answerer:
             except Exception as exc:  # optional: keep the fused order
                 degraded.append("rerank")
                 log.warning("query.rerank_failed", error=str(exc) or type(exc).__name__)
-        timings["rerank"] = time.perf_counter() - clock
+        finished("rerank", time.perf_counter() - clock)
         return Searched(hits[:top_n], queries, candidates, timings, degraded)
 
     async def _expand(self, question: str, titles: list[str]) -> list[str]:
@@ -153,7 +167,11 @@ class Answerer:
         return [q for q in extra.queries[:2] if q and q != question]
 
     async def retrieve(
-        self, session: AsyncSession, question: str, document_ids: list[uuid.UUID]
+        self,
+        session: AsyncSession,
+        question: str,
+        document_ids: list[uuid.UUID],
+        on_stage: StageHook | None = None,
     ) -> Retrieval:
         found = await self.search(
             session,
@@ -162,6 +180,7 @@ class Answerer:
             expand=self.settings.query_expansion,
             rerank=True,
             top_n=self.settings.rerank_top_n,
+            on_stage=on_stage,
         )
         passages = build_context(found.hits, self.settings.context_tokens)
         return Retrieval(passages, found.queries, found.candidates, found.timings, found.degraded)

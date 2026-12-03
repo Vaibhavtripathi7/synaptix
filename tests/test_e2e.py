@@ -173,7 +173,7 @@ async def test_a_streamed_answer_arrives_in_pieces_with_its_usage_at_the_end(api
         "/api/v1/query", json={"question": "What drove revenue growth?", "stream": True}
     )
     events = _sse(r.text)
-    assert [e for e, _ in events][0] == "passages" and events[-1][0] == "done"
+    assert [e for e, _ in events if e != "stage"][0] == "passages" and events[-1][0] == "done"
     tokens = [data for e, data in events if e == "token"]
     assert len(tokens) > 1 and "".join(tokens) == ANSWER
     assert events[-1][1]["usage"]["calls"] == 3
@@ -598,7 +598,14 @@ async def test_a_streamed_answer_reports_timings_when_done(
         "/api/v1/query", json={"question": "What drove revenue growth?", "stream": True}
     )
     done = _sse(r.text)[-1][1]
-    assert set(done["timings"]) == {"expand", "search", "rerank", "first_token", "total"}
+    assert set(done["timings"]) == {
+        "expand",
+        "search",
+        "rerank",
+        "first_token",
+        "remember",
+        "total",
+    }
     assert done["timings"]["first_token"] <= done["timings"]["total"] < 60
     assert done["degraded"] == []
 
@@ -625,9 +632,72 @@ async def test_a_hung_streamed_answer_ends_with_an_error_event(
     r = await api.post(
         "/api/v1/query", json={"question": "What drove revenue growth?", "stream": True}
     )
-    events = _sse(r.text)
+    events = [(e, d) for e, d in _sse(r.text) if e != "stage"]
     assert events[0][0] == "passages"
     assert events[-1] == ("error", {"detail": "the model didn't answer in time; try again"})
+
+
+async def test_a_streamed_answer_reports_each_stage_as_it_finishes(
+    api, fake_gemini, small_pdf, stage_models
+):
+    """The app's progress lights follow these events, so they come while the work runs, in order."""
+    await _ingest(api, small_pdf)
+    r = await api.post(
+        "/api/v1/query", json={"question": "What drove revenue growth?", "stream": True}
+    )
+    events = _sse(r.text)
+    order = [f"stage:{d['stage']}" if e == "stage" else e for e, d in events if e != "token"]
+    assert order == [
+        "stage:expand",
+        "stage:search",
+        "stage:rerank",
+        "passages",
+        "stage:answer",
+        "stage:remember",
+        "done",
+    ]
+    stages = [d for e, d in events if e == "stage"]
+    assert all(d["skipped"] is False and 0 <= d["s"] < 60 for d in stages)
+    timings = events[-1][1]["timings"]
+    assert [d["s"] for d in stages[:3]] == [timings["expand"], timings["search"], timings["rerank"]]
+
+
+async def test_a_stage_skipped_by_its_deadline_is_reported_as_skipped(
+    api, fake_gemini, small_pdf, stage_models
+):
+    await _ingest(api, small_pdf)
+    fake_gemini.hang = {"m-expand"}
+    r = await api.post(
+        "/api/v1/query", json={"question": "What drove revenue growth?", "stream": True}
+    )
+    events = _sse(r.text)
+    skipped = {d["stage"]: d["skipped"] for e, d in events if e == "stage"}
+    assert skipped == {
+        "expand": True,
+        "search": False,
+        "rerank": False,
+        "answer": False,
+        "remember": False,
+    }
+    assert events[-1][0] == "done" and events[-1][1]["degraded"] == ["expand"]
+
+
+async def test_a_streamed_question_that_finds_nothing_ends_with_an_error_event(
+    api, fake_gemini, small_pdf, monkeypatch
+):
+    """The stream has started by the time retrieval runs, so this travels as an event too."""
+    await _ingest(api, small_pdf)
+
+    async def nothing(self, session, question, document_ids, on_stage=None):
+        return answer_module.Retrieval([], [question], 0)
+
+    monkeypatch.setattr(answer_module.Answerer, "retrieve", nothing)
+    r = await api.post("/api/v1/query", json={"question": "Anything?", "stream": True})
+    assert r.status_code == 200
+    assert _sse(r.text)[-1] == (
+        "error",
+        {"detail": "no indexed content matched; is the document ready?"},
+    )
 
 
 async def test_a_model_that_hung_on_expansion_is_tried_last_for_the_answer(
