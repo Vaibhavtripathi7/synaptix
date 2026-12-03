@@ -1,8 +1,8 @@
 // The landing page: draws the generated art once, lights the pipeline sequencer, and plays the
 // recorded answers (real answers taken from the live site's cache, each citation opening the page
 // it rests on). No API calls: this page works without a key or a pass.
-import { beat, box, outro, ring, scope, sequencer, squiggle } from "./art.mjs";
-import { pinCitations } from "./text.mjs";
+import { beat, box, outro, ring, scope, sequencer, squiggle } from "./art.mjs?v=20261203";
+import { pinCitations } from "./text.mjs?v=20261203";
 
 const $ = (id) => document.getElementById(id);
 
@@ -156,7 +156,7 @@ $("open-page").addEventListener("click", () => {
 // A click on the backdrop closes the dialog too.
 $("page-dialog").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
-fetch("recorded.json")
+fetch("recorded.json", { cache: "no-cache" })  // always checks for a newer recording
   .then((r) => r.json())
   .then((data) => {
     records = data;

@@ -1,5 +1,5 @@
 import * as pdfjs from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";
-import { cleanPassage, pinCitations } from "/text.mjs";
+import { cleanPassage, pinCitations } from "/text.mjs?v=20261203";
 pdfjs.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
 
 const API = "/api/v1";
@@ -206,7 +206,7 @@ async function loadDocs() {
   if (state.docs.some((d) => !["ready", "failed"].includes(d.status))) setTimeout(loadDocs, 4000);
 }
 async function loadSamples() {
-  try { state.samples = await (await fetch("/recorded.json")).json(); } catch { state.samples = []; }
+  try { state.samples = await (await fetch("/recorded.json", { cache: "no-cache" })).json(); } catch { state.samples = []; }
 }
 
 // ---------- uploading ----------
