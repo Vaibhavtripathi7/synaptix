@@ -4,104 +4,168 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Synaptix</title>
+  <meta name="theme-color" content="#0e0d12">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+  <link rel="preload" href="/fonts/source-serif-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/plex-sans-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <aside class="library">
-    <h1><a href="/" class="home"><img src="/favicon.svg" alt="" width="22" height="22">Synaptix</a></h1>
-    <p id="pass-chip" class="pass" hidden></p>
-    <label class="upload">
-      <input type="file" id="file" accept="application/pdf" hidden>
-      <span>Upload a PDF</span>
-    </label>
-    <h2 class="label">Library</h2>
-    <ul id="documents" class="documents"></ul>
-    <details class="settings" id="settings">
-      <summary>Keys</summary>
-      <p id="settings-note" class="note"></p>
-      <label for="gemini-key">Your Gemini API key</label>
-      <input id="gemini-key" type="password" autocomplete="off" spellcheck="false"
-        placeholder="Paste from Google AI Studio">
-      <button id="save-key">Save key</button>
-      <p class="fine">Stored in this browser only. Sent with each request, never saved on the server.
-        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a free key</a></p>
-      <label for="workspace-token">Workspace key</label>
-      <input id="workspace-token" type="password" autocomplete="off" spellcheck="false">
-      <span class="row"><button id="copy-workspace">Copy</button><button id="use-workspace">Open this workspace</button></span>
-      <p class="fine">This key is your library. Anyone who has it can read your documents; keep it private.</p>
-    </details>
+<div class="shell">
+
+  <aside class="rail" aria-label="Library">
+    <a class="brand" href="/">
+      <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#14131A"/><g transform="translate(4.5 4.5) scale(.86)"><g transform="translate(-4 0)"><circle cx="44" cy="32" r="18" fill="#3A3942"/><circle cx="44" cy="32" r="12.5" fill="none" stroke="#5C5B66" stroke-width="1"/><circle cx="44" cy="32" r="5.5" fill="#E8B04A"/><circle cx="44" cy="32" r="1.5" fill="#3A3942"/><path d="M13 12 H28 L36 20 V50 a3 3 0 0 1 -3 3 H13 a3 3 0 0 1 -3 -3 V15 a3 3 0 0 1 3 -3 Z" fill="#F2EEE6"/><path d="M28 12 V20 H36 Z" fill="#CFCAC0"/><rect x="14" y="27" width="14" height="3" rx="1.5" fill="#B8B2A6"/><rect x="13" y="33" width="18" height="5" rx="1.5" fill="#E8B04A"/><rect x="14" y="42" width="10" height="3" rx="1.5" fill="#B8B2A6"/></g></g></svg>
+      <span>SYNAPTIX</span>
+    </a>
+
+    <button type="button" class="upload" id="upload-btn">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 11V3M4.5 6.5 8 3l3.5 3.5M3 13h10"/></svg>
+      Upload a PDF
+    </button>
+    <input type="file" id="file" accept="application/pdf" hidden>
+
+    <div class="invite" id="invite" hidden>
+      <div class="invite-row"><span>Invite questions</span><span class="invite-count" id="invite-count"></span></div>
+      <div class="invite-lights" id="invite-lights" aria-hidden="true"></div>
+      <p id="invite-valid"></p>
+    </div>
+
+    <div class="lib">
+      <p class="lib-label" id="lib-label">Library</p>
+      <ul class="docs" id="documents" aria-labelledby="lib-label"></ul>
+    </div>
+
+    <div class="rail-foot">
+      <div>
+        <div class="rail-row"><span>Your Gemini key</span><button type="button" class="railbtn" id="key-btn">Add key</button></div>
+        <p class="rail-note">Needed for your own PDFs and questions. Kept in this browser, sent with each request, never written to the database. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a free key</a></p>
+      </div>
+      <div>
+        <div class="rail-row"><span>Library link</span><button type="button" class="railbtn" id="copy-link">Copy</button></div>
+        <p class="rail-note">Opens this library on any device. Anyone with it can read your documents, so keep it private.</p>
+      </div>
+    </div>
   </aside>
 
-  <main class="workbench">
+  <main class="reading">
     <p id="banner" class="banner" role="status" hidden></p>
-    <header class="workbench-head">
-      <div class="title">
-        <h2 id="doc-title">No document selected</h2>
-        <p id="doc-source" class="source" hidden></p>
+    <header class="read-head">
+      <h1 id="doc-title">No document open</h1>
+      <p id="doc-meta" class="doc-meta" hidden></p>
+      <div class="tabs" role="tablist" aria-label="Views" id="tabs">
+        <button type="button" role="tab" id="tab-ask" aria-controls="panel-ask" aria-selected="true">Ask</button>
+        <button type="button" role="tab" id="tab-summary" aria-controls="panel-summary" aria-selected="false" tabindex="-1">Summary</button>
+        <button type="button" role="tab" id="tab-analysis" aria-controls="panel-analysis" aria-selected="false" tabindex="-1">Analysis</button>
+        <button type="button" role="tab" id="tab-graph" aria-controls="panel-graph" aria-selected="false" tabindex="-1">Graph</button>
       </div>
-      <nav class="tabs" id="tabs">
-        <button data-tab="ask" class="active">Ask</button>
-        <button data-tab="summary">Summary</button>
-        <button data-tab="analysis">Analysis</button>
-        <button data-tab="graph">Graph</button>
-      </nav>
     </header>
 
-    <section id="tab-ask" class="tab active">
-      <div id="thread" class="thread">
-        <p class="empty">Upload a PDF to start, or pick one from the library.</p>
-      </div>
-      <form id="ask-form" class="ask">
-        <textarea id="question" rows="2" placeholder="Ask this document" required></textarea>
-        <span class="ask-controls">
-          <select id="style" aria-label="Answer style">
+    <div class="read-scroll" id="read-scroll">
+      <section id="panel-ask" role="tabpanel" aria-labelledby="tab-ask">
+        <div id="thread" class="thread"></div>
+      </section>
+      <section id="panel-summary" role="tabpanel" aria-labelledby="tab-summary" hidden>
+        <div id="summary" class="prose"></div>
+      </section>
+      <section id="panel-analysis" role="tabpanel" aria-labelledby="tab-analysis" hidden>
+        <div class="panel-actions">
+          <button type="button" class="ghostbtn" id="run-study-guide">Make a study guide</button>
+          <span class="compare">
+            <label for="compare-with">Compare with</label>
+            <select id="compare-with"></select>
+            <button type="button" class="ghostbtn" id="run-comparison">Compare papers</button>
+          </span>
+        </div>
+        <div id="analysis" class="prose"></div>
+      </section>
+      <section id="panel-graph" role="tabpanel" aria-labelledby="tab-graph" hidden>
+        <div class="panel-actions"><button type="button" class="ghostbtn" id="build-graph">Build the entity graph</button><span id="graph-stats" class="quiet"></span></div>
+        <div id="graph" class="graph"></div>
+      </section>
+    </div>
+
+    <form id="ask-form" class="askbar">
+      <label for="question" class="visually-hidden">Ask this document</label>
+      <textarea id="question" rows="2" placeholder="Pick a sample, or upload a PDF, then ask…"></textarea>
+      <div class="ask-controls">
+        <label class="mode"><span>Mode</span>
+          <select id="style">
             <option value="standard">Answer</option>
             <option value="brief">Just the answer</option>
             <option value="explain">Explain it</option>
           </select>
-          <button type="submit" id="ask-btn">Ask</button>
-        </span>
-      </form>
-    </section>
-
-    <section id="tab-summary" class="tab">
-      <div id="summary" class="prose"><p class="empty">Select a ready document to summarise it.</p></div>
-    </section>
-
-    <section id="tab-analysis" class="tab">
-      <div class="analysis-actions">
-        <button id="run-study-guide">Make study guide</button>
-        <span class="compare">
-          <label>compare with <select id="compare-with"></select></label>
-          <button id="run-comparison">Compare papers</button>
-        </span>
+        </label>
+        <button type="submit" id="ask-btn">Ask</button>
       </div>
-      <div id="analysis" class="prose"><p class="empty">No study guides yet for this document.</p></div>
-    </section>
-
-    <section id="tab-graph" class="tab">
-      <div class="graph-actions"><button id="build-graph">Build entity graph</button><span id="graph-stats"></span></div>
-      <div id="graph" class="graph"></div>
-    </section>
+    </form>
   </main>
 
-  <aside class="page-pane">
-    <div class="page-head">
-      <span id="page-label">Evidence appears here</span>
-      <span class="page-nav"><button id="prev">Previous</button><button id="next">Next</button></span>
+  <section class="evidence" aria-label="Evidence">
+    <div class="ev-head">
+      <p id="ev-title" class="ev-title" tabindex="-1">Nothing cited yet</p>
+      <div class="ev-nav">
+        <button type="button" id="prev" aria-label="Previous source" disabled><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 2 4 7l5 5"/></svg></button>
+        <button type="button" id="next" aria-label="Next source" disabled><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m5 2 5 5-5 5"/></svg></button>
+      </div>
     </div>
-    <div class="page-scroll"><div class="page-stage" id="stage"><canvas id="canvas"></canvas><div id="marks" class="marks"></div></div></div>
-    <div id="passage" class="passage"></div>
-  </aside>
+    <div class="ev-body" id="ev-body">
+      <div class="ev-empty" id="ev-empty">
+        <svg width="200" height="160" viewBox="0 0 200 160" aria-hidden="true">
+          <rect x="70" y="10" width="110" height="140" rx="6" fill="#F6F3EC" stroke="#CFCAC0"/>
+          <rect x="84" y="30" width="80" height="5" rx="2.5" fill="#DAD6CC"/>
+          <rect x="84" y="44" width="70" height="5" rx="2.5" fill="#DAD6CC"/>
+          <rect x="80" y="58" width="90" height="34" rx="4" fill="#F6D27A"/>
+          <rect x="84" y="64" width="80" height="5" rx="2.5" fill="#B88A2E" opacity=".5"/>
+          <rect x="84" y="76" width="66" height="5" rx="2.5" fill="#B88A2E" opacity=".5"/>
+          <rect x="84" y="102" width="76" height="5" rx="2.5" fill="#DAD6CC"/>
+          <rect x="84" y="116" width="60" height="5" rx="2.5" fill="#DAD6CC"/>
+          <rect x="14" y="62" width="26" height="26" rx="6" fill="#E8B04A"/>
+          <text x="27" y="80" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="600" fill="#07070A">1</text>
+          <path d="M44 75 C 56 75, 60 75, 74 75" fill="none" stroke="#14131A" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round"/>
+          <path d="m68 70 7 5-7 5" fill="none" stroke="#14131A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div>
+          <p class="ev-empty-title">The page shows up here.</p>
+          <p class="ev-empty-text">Click any citation number in an answer and its page opens, with the passage marked on typed pages.</p>
+        </div>
+      </div>
+      <div class="ev-wait" id="ev-wait" hidden>
+        <div class="ph-line"></div>
+        <div class="ph-page"></div>
+        <p>Finding the pages it’ll cite…</p>
+      </div>
+      <div class="ev-source" id="ev-source" hidden>
+        <div class="pills" id="pills"></div>
+        <img id="ev-image" alt="" hidden>
+        <div class="page-stage" id="stage" hidden><canvas id="canvas"></canvas><div id="marks" class="marks"></div></div>
+        <p class="ev-info" id="ev-info" hidden><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="#5E5C66" stroke-width="1.5"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4M8 4.6v.2" stroke-linecap="round"/></svg>Scanned page: the page opens, but the passage can’t be marked yet.</p>
+        <details class="ev-text" id="ev-text" hidden><summary>Read the passage</summary><div id="passage"></div></details>
+      </div>
+    </div>
+  </section>
+</div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/15.0.7/marked.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.9/dist/vis-network.min.js"></script>
-  <script type="module" src="app.js"></script>
+<dialog id="key-dialog" aria-labelledby="key-title">
+  <form method="dialog" id="key-form">
+    <h2 id="key-title">Add your Gemini key</h2>
+    <p id="key-why">Uploading and asking your own questions run on your own free Gemini key.</p>
+    <label for="gemini-key">Gemini API key</label>
+    <input id="gemini-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste it from Google AI Studio">
+    <p class="fine">Kept in this browser and sent with each request; never written to the database. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a free key</a></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghostbtn" id="remove-key" hidden>Remove key</button>
+      <button type="button" class="ghostbtn" id="key-cancel">Not now</button>
+      <button type="submit" class="primary" id="save-key">Save key</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/15.0.7/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.4/purify.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.9/dist/vis-network.min.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>
