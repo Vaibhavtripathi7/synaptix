@@ -1,5 +1,5 @@
 import * as pdfjs from "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";
-import { cleanPassage, pinCitations } from "/text.mjs?v=20261203b";
+import { cleanPassage, pinCitations } from "/text.mjs?v=20261203c";
 pdfjs.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
 
 const API = "/api/v1";
@@ -355,7 +355,7 @@ class Progress {
         <span class="stage-name">${s.name}</span>
         <div class="lights" aria-hidden="true">${"<span></span>".repeat(CELLS)}</div>
         <span class="stage-mark"></span></div>`).join("")}</div></div>
-      <p class="working-foot">Every step has a deadline. If rewriting or reranking runs slow, it’s skipped, and the answer still comes.</p>`;
+      <p class="working-foot">Every step has a time limit. If rewriting or reranking runs slow, it’s skipped, and the answer still comes.</p>`;
     this.rows = [...box.querySelectorAll(".stage")];
     this.timer = setInterval(() => this.render(), 125);
     this.render();
