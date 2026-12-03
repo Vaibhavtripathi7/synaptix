@@ -12,10 +12,10 @@ on one small VM since December 2026. Visitors bring their own free Gemini key, o
 link with a few free questions. Stage-by-stage timings, on a laptop and on the server, are in
 [`bench/latency.md`](bench/latency.md).
 
-![A question about a paper is answered from the cache, its citation opens the highlighted passage, then a new question streams in about 6 seconds](docs/demo.gif)
+![The handwritten notes sample: five stages light up at the pace they ran on the server, the answer arrives with each formula cited, and each citation opens its page](docs/demo.gif)
 
-*Recorded on the live site: a suggested question comes back from the cache, a citation opens its
-page with the passage highlighted, and a new question streams with its stage timings.*
+*Recorded in the app: a sample question plays back at the stage timings it took on the live
+server, then each citation opens its page in the evidence panel.*
 
 ## Architecture
 
